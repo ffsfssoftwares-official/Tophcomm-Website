@@ -1,0 +1,520 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>Launch hand-off and confirmation</title>
+<script>
+(function(){var t="dark";try{var s=localStorage.getItem("tc-handoff-theme");if(s==="light"||s==="dark")t=s}catch(e){}document.documentElement.setAttribute("data-theme",t)})();
+</script>
+<style>
+:root,[data-theme="dark"]{--bg:#050507;--card:#0c0c10;--card2:#101015;--fg:#dcdce0;--muted:#a0a0aa;--faint:#82828c;--line:rgba(255,255,255,.1);--accent:#b9abff;--ok:#36d67e;--warn:#f2b84b;--bad:#ff6b6b;--input:#14141a;--on-accent:#0b0b10;color-scheme:dark}
+[data-theme="light"]{--bg:#e6e7ed;--card:#f1f2f6;--card2:#f7f7fa;--fg:#16161b;--muted:#4f4f5a;--faint:#5c5c68;--line:rgba(20,20,40,.14);--accent:#5a43d8;--ok:#0b7a43;--warn:#6b4500;--bad:#b3261e;--input:#fafafc;--on-accent:#fff;color-scheme:light}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 "Inter Variable",Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:4px}
+.skip{position:absolute;left:12px;top:-60px;background:var(--accent);color:var(--on-accent);padding:8px 14px;border-radius:8px;z-index:50}
+.skip:focus{top:12px}
+header.top{position:sticky;top:0;z-index:20;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);background:color-mix(in srgb,var(--bg) 82%,transparent);border-bottom:1px solid var(--line)}
+.bar{max-width:1120px;margin:0 auto;padding:12px 20px;display:flex;align-items:center;gap:16px}
+.brand{font-weight:600;letter-spacing:-.01em;white-space:nowrap}
+.brand i{display:inline-block;width:18px;height:18px;border-radius:5px;background:linear-gradient(135deg,var(--fg),var(--accent));vertical-align:-3px;margin-right:8px}
+.prog{flex:1;min-width:120px}
+.prog .meter{height:6px;border-radius:99px;background:var(--line);overflow:hidden}
+.prog .meter b{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--ok));transition:width .35s}
+.prog small{color:var(--muted);font-size:12px}
+.btn{font:inherit;font-weight:500;font-size:13.5px;border:1px solid var(--line);background:var(--card2);color:var(--fg);padding:8px 14px;border-radius:9px;cursor:pointer;transition:border-color .2s,background .2s}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--fg);color:var(--bg);border-color:transparent}
+.btn.primary:hover{background:var(--ok);color:#041009}
+.btn.ghost{background:transparent}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+main{max-width:1120px;margin:0 auto;padding:28px 20px 90px}
+.hero{padding:26px 0 8px}
+.hero h1{margin:0 0 8px;font-size:clamp(28px,4.4vw,46px);line-height:1.05;letter-spacing:-.04em;font-weight:600}
+.hero p{margin:0;color:var(--muted);max-width:70ch}
+.credit{margin-top:10px;font-size:12.5px;color:var(--faint)}
+.notice{margin:22px 0 6px;padding:14px 16px;border:1px solid color-mix(in srgb,var(--warn) 55%,transparent);background:color-mix(in srgb,var(--warn) 10%,transparent);border-radius:12px;font-size:14px}
+.notice b{color:var(--warn)}
+.how{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin:18px 0 0;padding:0;list-style:none;counter-reset:s}
+.how li{counter-increment:s;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:var(--card);font-size:13.5px;color:var(--muted)}
+.how li::before{content:counter(s);display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--accent);color:var(--on-accent);font-weight:600;font-size:12px;margin-right:8px}
+nav.toc{display:flex;flex-wrap:wrap;gap:8px;margin:26px 0 4px}
+nav.toc a{font-size:12.5px;text-decoration:none;color:var(--muted);border:1px solid var(--line);padding:5px 11px;border-radius:99px;background:var(--card)}
+nav.toc a:hover{color:var(--fg);border-color:var(--accent)}
+nav.toc a .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--line);margin-right:7px}
+nav.toc a.done .dot{background:var(--ok)}
+section.card{margin-top:22px;border:1px solid var(--line);border-radius:18px;background:linear-gradient(180deg,var(--card2),var(--card));box-shadow:inset 0 1px 0 rgba(255,255,255,.05)}
+section.card>header{padding:20px 22px 8px;display:flex;gap:14px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+section.card h2{margin:0;font-size:19px;letter-spacing:-.02em;font-weight:600}
+section.card header p{margin:4px 0 0;color:var(--muted);font-size:13.5px;max-width:70ch}
+.chip{font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;padding:3px 9px;border-radius:99px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.chip.ok{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 50%,transparent)}
+.body{padding:6px 22px 22px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px 18px}
+.field{display:flex;flex-direction:column;gap:6px}
+.field.wide{grid-column:1/-1}
+.field label,.field .lbl{font-size:12.5px;font-weight:600;letter-spacing:.02em;color:var(--fg)}
+.field label em,.req{color:var(--bad);font-style:normal;margin-left:3px}
+.hint{font-size:12.5px;color:var(--faint)}
+input[type=text],input[type=url],input[type=date],input[type=email],input[type=tel],select,textarea{font:inherit;color:var(--fg);background:var(--input);border:1px solid var(--line);border-radius:10px;padding:9px 11px;width:100%}
+input:focus,select:focus,textarea:focus{border-color:var(--accent);outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 25%,transparent)}
+textarea{min-height:74px;resize:vertical}
+input[aria-invalid=true]{border-color:var(--bad)}
+.err{color:var(--bad);font-size:12.5px;min-height:0}
+.checks{display:flex;flex-wrap:wrap;gap:8px 18px}
+.checks label{font-weight:400;display:flex;gap:8px;align-items:center;font-size:14px}
+input[type=checkbox],input[type=radio]{accent-color:var(--accent);width:16px;height:16px}
+table.t{width:100%;border-collapse:collapse;font-size:14px}
+table.t th{text-align:left;font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);font-weight:600;padding:8px 10px;border-bottom:1px solid var(--line)}
+table.t td{padding:11px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.t tr:last-child td{border-bottom:0}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.seg label{display:block;cursor:pointer}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg span{display:block;padding:6px 11px;font-size:12.5px;color:var(--muted);border-right:1px solid var(--line);background:var(--input)}
+.seg label:last-child span{border-right:0}
+.seg input:checked+span{background:var(--accent);color:var(--on-accent);font-weight:600}
+.seg input:focus-visible+span{outline:2px solid var(--fg);outline-offset:-2px}
+.seg input[value=remove]:checked+span{background:var(--bad);color:#fff}
+.sub{display:block;color:var(--muted);font-size:13px;margin-top:2px}
+.note{margin-top:8px}
+.note input{font-size:13.5px;padding:7px 10px}
+.sectionfoot{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:18px;padding-top:14px;border-top:1px dashed var(--line)}
+.confirm{display:flex;gap:9px;align-items:center;font-weight:600}
+.status{font-size:13px;color:var(--muted)}
+.out{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
+.out textarea{min-height:260px;font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.verified li{margin:6px 0}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--muted);margin:8px 0 0}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(20px);opacity:0;background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;transition:.25s;z-index:60;pointer-events:none}
+.toast.on{opacity:1;transform:translateX(-50%)}
+footer.page{max-width:1120px;margin:0 auto;padding:0 20px 50px;color:var(--faint);font-size:12.5px}
+@media (max-width:640px){header.top{position:static}.bar{flex-wrap:wrap}.brand{order:1}.prog{order:3;flex-basis:100%}table.t thead{display:none}table.t td{display:block;border:0;padding:4px 0}table.t tr{display:block;padding:10px 0;border-bottom:1px solid var(--line)}}
+@media print{header.top,nav.toc,.btn,.toast,.how{display:none!important}body{background:#fff;color:#000}section.card{break-inside:avoid;box-shadow:none;background:#fff;border-color:#999}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the form</a>
+<header class="top">
+  <div class="bar">
+    <div class="brand"><i></i>Tophcomm Systems <span style="color:var(--muted);font-weight:400">| FS Softwares</span></div>
+    <div class="prog" aria-live="polite">
+      <div class="meter" role="progressbar" aria-label="Completion" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="meter"><b id="meterFill"></b></div>
+      <small id="progText">0 of 0 confirmed</small>
+    </div>
+    <button class="btn ghost" id="themeBtn" type="button" aria-label="Switch to light theme">Light</button>
+    <a class="btn primary" href="#handoff" style="text-decoration:none">Hand-off</a>
+  </div>
+</header>
+
+<main id="main">
+  <div class="hero">
+    <h1>Launch hand-off and confirmation</h1>
+    <p>Everything still needed to take tophcomm.systems from labelled sample content to live. Confirm each decision, fill in the public details, tick what you have checked yourself, then copy the hand-off block at the bottom and paste it back into the Claude chat. Claude then does the final wiring.</p>
+    <p class="credit">Prepared by Fritz F. Suarez, CLSSMBB®, CPM®, CLMP®, CLSCM®, CISSP®, PMP® &mdash; FS Softwares</p>
+  </div>
+
+  <div class="notice" role="note"><b>Never type secrets here.</b> No passwords, API keys, Turnstile <em>secret</em> keys, Resend keys, tokens, card or bank numbers. Only public identifiers (the Turnstile <em>site</em> key is public; the secret key is not). Secrets go straight into Cloudflare and GitHub Secrets, never into chat or files. This page flags anything that looks like a secret and will not export it. Nothing leaves this page: it has no network access and saves only in your own browser.</div>
+
+  <ol class="how">
+    <li>Work through each card. Required fields are marked <span class="req">*</span>.</li>
+    <li>For content, choose <b>Keep</b>, <b>Edit</b> (add a note) or <b>Remove</b> for every item.</li>
+    <li>Tick <b>Section confirmed</b> when a card is final. The bar at the top tracks it.</li>
+    <li>Open <b>Hand-off</b>, copy the text, paste it into the chat.</li>
+  </ol>
+
+  <nav class="toc" id="toc" aria-label="Sections"></nav>
+  <div id="sections"></div>
+
+  <section class="card" id="handoff" aria-labelledby="h-handoff">
+    <header>
+      <div><h2 id="h-handoff">Hand-off to Claude</h2><p>Generates a readable summary and a machine-readable copy of everything above. Paste the summary (or the JSON) into the chat and I will apply it.</p></div>
+      <span class="chip" id="hoChip">Not ready</span>
+    </header>
+    <div class="body">
+      <div class="sectionfoot" style="margin-top:0;border-top:0;padding-top:0">
+        <div class="status" id="hoStatus">Complete and confirm the sections above, or generate a partial hand-off at any time.</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn primary" id="genBtn" type="button">Generate hand-off</button>
+          <button class="btn" id="copyMd" type="button" disabled>Copy summary</button>
+          <button class="btn" id="copyJson" type="button" disabled>Copy JSON</button>
+          <button class="btn" id="dlJson" type="button" disabled>Download JSON</button>
+        </div>
+      </div>
+      <div class="out" style="margin-top:16px">
+        <div class="field"><label for="outMd">Summary (paste this into the chat)</label><textarea id="outMd" readonly placeholder="Press Generate hand-off"></textarea></div>
+        <div class="field"><label for="outJson">JSON (optional, for exact values)</label><textarea id="outJson" readonly placeholder="Press Generate hand-off"></textarea></div>
+      </div>
+      <details style="margin-top:18px"><summary style="cursor:pointer;font-weight:600">Come back later or continue on another device: restore from JSON</summary>
+        <div class="field" style="margin-top:10px"><label for="imp">Paste a JSON hand-off to restore your answers</label><textarea id="imp" placeholder='{"app":"tophcomm-handoff", ...}'></textarea><div class="err" id="impErr" role="alert"></div></div>
+        <div style="margin-top:8px;display:flex;gap:8px"><button class="btn" id="impBtn" type="button">Restore</button><button class="btn ghost" id="resetBtn" type="button">Clear everything</button></div>
+      </details>
+    </div>
+  </section>
+</main>
+<footer class="page">This page is a standalone file. Answers are saved only in this browser (and can be exported above). Prepared for the Tophcomm Systems | FS Softwares launch.</footer>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+"use strict";
+var SITE_CONTENT = {"services":[{"id":"telecom-infrastructure-services","title":"Telecom Infrastructure Services","text":"End-to-end delivery support for telecom infrastructure rollouts: planning, civil and installation works coordination, quality control and handover documentation."},{"id":"network-deployment-optimization","title":"Network Deployment & Optimization","text":"Structured network deployment and post-launch optimization, from configuration baselines to performance review cycles."},{"id":"enterprise-software-development","title":"Enterprise Software Development","text":"Custom enterprise applications designed with security, maintainability and operational fit as first-class requirements."},{"id":"erp-implementation-integration","title":"ERP Implementation & Integration","text":"Implementation of the FS Softwares ERP and integration with your existing accounting, procurement and project tools."},{"id":"cybersecurity-compliance-advisory","title":"Cybersecurity & Compliance Advisory","text":"Security assessments, policy design and compliance readiness aligned to recognized frameworks and applicable privacy law."},{"id":"project-program-management","title":"Project & Program Management","text":"Governance, scheduling, cost control and risk management for infrastructure and software programmes, using proven lean and project management methods."}],"products":[{"id":"fs-erp","title":"FS Softwares ERP","text":"A unified desktop-first ERP for construction and architectural firms: project costing, procurement, inventory, accounting, document control and reporting in one secure system."},{"id":"fs-project-costing","title":"Project Costing","text":"Budget baselines, cost codes, commitments and actuals per project, with variance visibility before it becomes a problem."},{"id":"fs-procurement","title":"Procurement","text":"Purchase requests, approvals, supplier quotations, purchase orders and goods receiving with clear approval trails."},{"id":"fs-inventory","title":"Inventory","text":"Track materials and equipment across warehouses and project sites with movements, adjustments and reorder visibility."},{"id":"fs-accounting","title":"Accounting","text":"General ledger, payables, receivables and financial statements integrated with project cost and procurement data."},{"id":"fs-document-control","title":"Document Control","text":"Drawings, contracts and submittals with versioning, approvals and a complete audit trail."},{"id":"fs-reporting","title":"Reporting","text":"Management dashboards and printable reports covering cost, progress, procurement and finance across all projects."}],"solutions":[{"id":"construction-architecture","title":"Construction & Architecture","text":"Connect estimating, procurement, site materials, accounting and drawings so cost and progress are visible while projects are still running."},{"id":"telecom-network","title":"Telecom & Network","text":"Programme discipline and quality gates for multi-site infrastructure rollouts, with traceable records from planning to handover."},{"id":"enterprise-sme","title":"Enterprise & SME","text":"Right-sized software and process improvement for growing organizations that need better control without enterprise-suite overhead."},{"id":"government-public-sector","title":"Government & Public Sector","text":"Transparent, auditable systems and programme governance for public-sector infrastructure and digital initiatives."}],"insights":[{"id":"choosing-an-erp-for-construction","title":"Choosing an ERP for construction: seven questions to ask first","text":"Construction ERPs fail when they are chosen for features instead of fit. These questions help you test fit before you commit."},{"id":"why-static-first-is-a-security-advantage","title":"Why a static-first website is a security advantage","text":"Fewer moving parts means fewer ways in. Here is how a static architecture, an edge layer and a hardened form pipeline reduce risk."},{"id":"telecom-rollout-readiness-checklist","title":"A practical readiness checklist for multi-site telecom rollouts","text":"Most rollout delays are decided before the first crew arrives. Use this checklist to find them early."}],"team":[{"id":"fritz-f-suarez","title":"Fritz F. Suarez — Founder","text":"Leads FS Softwares and Tophcomm Systems. Brings a background in telecom infrastructure services in the Philippines, combined with certifications across lean, project management, supply chain and information security disciplines."}]};
+var STORE_KEY = "tc-handoff-v1";
+
+/* ---------- Definition of the form ---------- */
+var F = function (id, label, o) { o = o || {}; o.id = id; o.label = label; o.type = o.type || "text"; return o; };
+var SECTIONS = [
+  { id: "decisions", title: "1. Decisions to confirm", desc: "These were locked as defaults earlier. Confirm each, or choose Change and say what you want instead.", kind: "decisions",
+    items: [
+      ["domain", "Domain", "tophcomm.systems on GitHub Pages (free tier) behind Cloudflare"],
+      ["brand", "Brand structure", "Tophcomm Systems is the parent brand and the services division; FS Softwares is the product division"],
+      ["theme", "Design theme", "Facet glass: dark by default, optional light theme, lavender accent, light pill buttons that turn green on hover, Inter type"],
+      ["booking", "Booking", "Cal.com embed for discovery calls"],
+      ["analytics", "Analytics", "Cloudflare Web Analytics only (cookie-less); nothing else tracks visitors"],
+      ["language", "Language", "English only at launch"],
+      ["pricing", "Pricing display", "Request a quote only; no public prices"],
+      ["installer", "Windows installer scope", "Two editions (web-based and standalone) of the website shell only; the ERP desktop app is given to licensed customers separately"],
+      ["partners", "Telecom partner names", "Not shown anywhere on the site until written clearance exists"],
+      ["noindex", "Search engines before launch", "Site stays noindex (hidden from Google) until you give the go-live order"]
+    ] },
+  { id: "accounts", title: "2. Accounts and public identifiers", desc: "Public details only. These let me wire the repository, DNS and the form Worker.", kind: "fields", fields: [
+    F("gh_owner", "GitHub username or organisation", { required: true, hint: "Where the public repository will live, e.g. fs-softwares" }),
+    F("gh_repo", "Repository name", { value: "tophcomm-systems", required: true, hint: "Free GitHub Pages needs a public repository" }),
+    F("registrar", "Domain registrar", { required: true, hint: "Where tophcomm.systems is registered", placeholder: "e.g. Namecheap, GoDaddy, Cloudflare Registrar" }),
+    F("cf_state", "Cloudflare account", { type: "select", required: true, options: ["", "Not created yet", "Account created, domain not added", "Domain added, nameservers switched", "Fully set up (DNSSEC on)"] }),
+    F("turnstile_site", "Turnstile SITE key (public)", { hint: "Starts with 0x4. The SECRET key must NOT go here.", placeholder: "0x4AAAAAAA…" }),
+    F("cal_link", "Cal.com link (username/event)", { hint: "e.g. fs-softwares/discovery-call", placeholder: "username/event-slug" }),
+    F("mail_provider", "Outbound email provider for the forms", { type: "select", options: ["", "Resend (planned default)", "Another provider (say which in notes)", "Not decided"] }),
+    F("mail_addr", "Mailboxes created in Cloudflare Email Routing", { type: "checks", options: ["hello@tophcomm.systems", "sales@tophcomm.systems", "support@tophcomm.systems", "security@tophcomm.systems"] }),
+    F("analytics_token", "Cloudflare Web Analytics token (optional, public)", { hint: "Leave empty to keep analytics off" }),
+    F("accounts_notes", "Anything else about accounts", { type: "textarea", wide: true })
+  ] },
+  { id: "spline", title: "3. Hero 3D scene", desc: "The home hero currently uses the motionsites.ai template scene. Decide what ships.", kind: "fields", fields: [
+    F("spline_choice", "Which option?", { type: "select", required: true, wide: true, options: ["", "I will supply my own Spline scene URL", "I confirm I have the right to keep the template scene", "Use the static poster image only (no 3D)", "Ask me later"] }),
+    F("spline_url", "Your Spline scene URL", { type: "url", hint: "https://prod.spline.design/…/scene.splinecode", placeholder: "https://prod.spline.design/…" })
+  ] },
+  { id: "content", title: "4. Content review", desc: "Everything below is sample copy written for launch. Mark each item Keep, Edit (say what to change) or Remove.", kind: "content" },
+  { id: "company", title: "5. Company, contact and legal", desc: "Published in the footer, contact and legal pages. Fill in only what you want public.", kind: "fields", fields: [
+    F("legal_name", "Legal entity name", { required: true, hint: "As it should appear in the privacy policy and terms" }),
+    F("reg_no", "Business registration number (optional)", { hint: "Only if you want it shown publicly" }),
+    F("address", "Public business address (optional)", { type: "textarea", wide: true, hint: "City and country is enough if you prefer" }),
+    F("phone", "Public phone (optional)", { type: "tel" }),
+    F("privacy_contact", "Privacy contact email", { type: "email", required: true, hint: "Receives data-privacy requests", placeholder: "privacy@tophcomm.systems" }),
+    F("social_li", "LinkedIn page URL", { type: "url" }),
+    F("social_fb", "Facebook page URL", { type: "url" }),
+    F("social_yt", "YouTube channel URL", { type: "url" }),
+    F("social_gh", "GitHub organisation URL", { type: "url" }),
+    F("counsel", "Privacy, terms and cookies pages reviewed by counsel?", { type: "select", required: true, wide: true, options: ["", "Yes, reviewed and approved", "In review", "Not yet", "I accept the drafts as they are (my decision)"] })
+  ] },
+  { id: "proof", title: "6. Proof, clients and partners", desc: "These sections stay hidden until you supply real, publishable content. No telecom partner is named without written clearance.", kind: "fields", fields: [
+    F("proof_metrics", "Metrics (e.g. sites delivered)", { type: "select", options: ["", "Hide for now", "I will provide verified figures"] }),
+    F("proof_logos", "Client logos", { type: "select", options: ["", "Hide for now", "I will provide logos with permission"] }),
+    F("proof_testimonials", "Testimonials", { type: "select", options: ["", "Hide for now", "I will provide attributable quotes"] }),
+    F("proof_cases", "Case studies", { type: "select", options: ["", "Keep the 'coming soon, references on request' page", "I will provide case studies"] }),
+    F("partner_clear", "Written clearance in hand to name these companies publicly", { type: "checks", wide: true, hint: "Tick only if you hold written permission. Unticked names stay off the site.", options: ["Ericsson", "Globe", "Smart", "DITO", "PLDT"] }),
+    F("proof_notes", "Notes", { type: "textarea", wide: true })
+  ] },
+  { id: "installer", title: "7. Windows installer", desc: "The installers have never been compiled here; the first GitHub run is the real test.", kind: "fields", fields: [
+    F("sign", "Code-signing certificate", { type: "select", required: true, options: ["", "Buy an EV certificate (best SmartScreen reputation)", "Buy an OV certificate", "Ship unsigned at first and accept SmartScreen warnings", "Decide later"] }),
+    F("publisher", "Publisher name shown in Windows", { value: "FS Softwares", required: true }),
+    F("installer_name", "Installer product name", { value: "Tophcomm Systems", required: true }),
+    F("installer_ok", "Please run the first Windows build as soon as the repository is live", { type: "select", options: ["", "Yes, run it immediately", "Wait until content is final"] })
+  ] },
+  { id: "launch", title: "8. Launch", desc: "When and who approves going live.", kind: "fields", fields: [
+    F("launch_date", "Target go-live date", { type: "date", required: true }),
+    F("approver", "Who gives the final go-live order?", { required: true, value: "Fritz F. Suarez" }),
+    F("launch_confirm", "Go-live rule", { type: "select", required: true, wide: true, options: ["", "Go live only after every blocker in the launch check is closed", "Go live on the target date even if sample copy remains (my decision)"] }),
+    F("launch_notes", "Anything else I should know", { type: "textarea", wide: true })
+  ] },
+  { id: "verify", title: "9. Verification you do yourself", desc: "Things only you can check on your own devices. Tick each once you have seen it work.", kind: "verify", items: [
+    ["v_facet", "Opened Tophcomm-Facet-Website.html while online: shards appear, hover lifts, Explore products shatters, Back reassembles"],
+    ["v_light", "Switched Dark to Light and back on the Facet page; the choice survived a refresh"],
+    ["v_phone", "Opened the Facet page on my phone; text readable, Back button reachable, toggle does not cover text"],
+    ["v_zip", "Unzipped the project and ran: npm ci, npm run build, npm test (needs Node 20+; first time: npx playwright install chromium)"],
+    ["v_copy", "Read every page of the site in dark and light for wording I do not agree with"],
+    ["v_brand", "Logos look right at small sizes (supplied images were small; higher-resolution or SVG originals will be needed)"],
+    ["v_names", "No client, partner or telecom brand name appears anywhere I have not cleared"]
+  ] }
+];
+
+/* ---------- State ---------- */
+var state = load();
+function blank() { return { app: "tophcomm-handoff", v: 1, fields: {}, decisions: {}, content: {}, verify: {}, confirmed: {} }; }
+function load() { try { var s = localStorage.getItem(STORE_KEY); if (s) { var o = JSON.parse(s); if (o && o.app === "tophcomm-handoff") return o; } } catch (e) {} return blank(); }
+var saveTimer = 0;
+function flush() { try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) {} }
+function save() { clearTimeout(saveTimer); saveTimer = setTimeout(flush, 120); }
+window.addEventListener("pagehide", flush);
+document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") flush(); });
+
+/* ---------- Helpers ---------- */
+function el(tag, attrs, kids) {
+  var e = document.createElement(tag);
+  if (attrs) for (var k in attrs) { if (k === "class") e.className = attrs[k]; else if (k === "text") e.textContent = attrs[k]; else if (k.slice(0, 2) === "on") e.addEventListener(k.slice(2), attrs[k]); else if (attrs[k] !== false && attrs[k] != null) e.setAttribute(k, attrs[k] === true ? "" : attrs[k]); }
+  (kids || []).forEach(function (c) { if (c != null) e.appendChild(typeof c === "string" ? document.createTextNode(c) : c); });
+  return e;
+}
+var SECRET_RX = /(re_[A-Za-z0-9_]{16,}|sk_(live|test)_[A-Za-z0-9]+|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]+|gho_[A-Za-z0-9]{20,}|xox[abprs]-[A-Za-z0-9-]+|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|eyJ[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{10,}|(password|passwd|secret|api[_ -]?key|token)\s*[:=]\s*\S{6,})/i;
+function looksSecret(id, v) {
+  v = String(v || "");
+  if (!v) return false;
+  if (SECRET_RX.test(v)) return true;
+  if (id === "turnstile_site" && (v.length > 32 || /secret/i.test(v))) return true;   // site keys are about 24 chars; secrets are longer
+  if (id === "analytics_token" && v.length > 64) return true;
+  return false;
+}
+function isFilled(f) {
+  var v = state.fields[f.id];
+  if (f.type === "checks") return Array.isArray(v) && v.length > 0;
+  return v != null && String(v).trim() !== "";
+}
+function toast(msg) { var t = document.getElementById("toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(function () { t.classList.remove("on"); }, 2400); }
+
+/* ---------- Rendering ---------- */
+function renderField(f) {
+  var wrap = el("div", { class: "field" + (f.wide ? " wide" : "") });
+  var id = "f_" + f.id, hid = id + "_h", eid = id + "_e";
+  var cur = state.fields[f.id];
+  if (cur == null && f.value != null) { cur = f.value; state.fields[f.id] = cur; }
+  var lab;
+  if (f.type === "checks") { lab = el("span", { class: "lbl", id: id + "_l" }, [f.label, f.required ? el("em", { text: "*" }) : null]); wrap.appendChild(lab); }
+  else { lab = el("label", { for: id }, [f.label, f.required ? el("em", { text: "*", "aria-hidden": "true" }) : null]); wrap.appendChild(lab); }
+  var ctl;
+  var describe = (f.hint ? hid + " " : "") + eid;
+  if (f.type === "select") {
+    ctl = el("select", { id: id, "aria-describedby": describe, "aria-required": f.required ? "true" : null }, f.options.map(function (o) { return el("option", { value: o, text: o === "" ? "Choose…" : o }); }));
+    ctl.value = cur || "";
+    ctl.addEventListener("change", function () { state.fields[f.id] = ctl.value; refresh(); });
+  } else if (f.type === "textarea") {
+    ctl = el("textarea", { id: id, "aria-describedby": describe, placeholder: f.placeholder || null }); ctl.value = cur || "";
+    ctl.addEventListener("input", function () { state.fields[f.id] = ctl.value; checkSecret(f, ctl, wrap.querySelector(".err") || document.getElementById(eid)); refresh(); });
+  } else if (f.type === "checks") {
+    ctl = el("div", { class: "checks", role: "group", "aria-labelledby": id + "_l", "aria-describedby": describe });
+    f.options.forEach(function (o, i) {
+      var cb = el("input", { type: "checkbox", id: id + "_" + i, value: o });
+      cb.checked = Array.isArray(cur) && cur.indexOf(o) > -1;
+      cb.addEventListener("change", function () {
+        var a = Array.isArray(state.fields[f.id]) ? state.fields[f.id].slice() : [];
+        if (cb.checked && a.indexOf(o) < 0) a.push(o); if (!cb.checked) a = a.filter(function (x) { return x !== o; });
+        state.fields[f.id] = a; refresh();
+      });
+      ctl.appendChild(el("label", { for: id + "_" + i }, [cb, o]));
+    });
+  } else {
+    ctl = el("input", { type: f.type, id: id, "aria-describedby": describe, placeholder: f.placeholder || null, autocomplete: "off", spellcheck: "false", "aria-required": f.required ? "true" : null }); ctl.value = cur || "";
+    ctl.addEventListener("input", function () { state.fields[f.id] = ctl.value; checkSecret(f, ctl, wrap.querySelector(".err")); refresh(); });
+  }
+  wrap.appendChild(ctl);
+  if (f.hint) wrap.appendChild(el("div", { class: "hint", id: hid, text: f.hint }));
+  var errEl = el("div", { class: "err", id: eid, role: "alert" });
+  wrap.appendChild(errEl);
+  if (f.type !== "select" && f.type !== "checks") checkSecret(f, ctl, errEl);
+  return wrap;
+}
+function checkSecret(f, ctl, errEl) {
+  var bad = looksSecret(f.id, state.fields[f.id]);
+  ctl.setAttribute("aria-invalid", bad ? "true" : "false");
+  errEl.textContent = bad ? "This looks like a secret key or token. Remove it: secrets must never be typed here or sent in chat." : "";
+}
+
+function renderSection(s) {
+  var sec = el("section", { class: "card", id: "sec-" + s.id, "aria-labelledby": "h-" + s.id });
+  var chip = el("span", { class: "chip", id: "chip-" + s.id, text: "Open" });
+  sec.appendChild(el("header", null, [el("div", null, [el("h2", { id: "h-" + s.id, text: s.title }), el("p", { text: s.desc })]), chip]));
+  var body = el("div", { class: "body" });
+
+  if (s.kind === "fields") {
+    var g = el("div", { class: "grid" }); s.fields.forEach(function (f) { g.appendChild(renderField(f)); }); body.appendChild(g);
+  } else if (s.kind === "decisions") {
+    var t = el("table", { class: "t" }, [el("thead", null, [el("tr", null, [el("th", { text: "Decision" }), el("th", { text: "Current default" }), el("th", { text: "Your call" })])])]);
+    var tb = el("tbody"); t.appendChild(tb);
+    s.items.forEach(function (it) {
+      var id = it[0], d = state.decisions[id] || (state.decisions[id] = { status: "", note: "" });
+      var tr = el("tr");
+      tr.appendChild(el("td", null, [el("b", { text: it[1] })]));
+      tr.appendChild(el("td", { text: it[2] }));
+      var td = el("td"); td.appendChild(seg("dec_" + id, [["confirm", "Confirm"], ["change", "Change"]], d.status, function (v) { d.status = v; noteWrap.hidden = v !== "change"; refresh(); }, it[1]));
+      var noteWrap = el("div", { class: "note" }); noteWrap.hidden = d.status !== "change";
+      var ni = el("input", { type: "text", "aria-label": "What should it be instead? (" + it[1] + ")", placeholder: "What should it be instead?", value: d.note || "" });
+      ni.addEventListener("input", function () { d.note = ni.value; checkSecretGeneric(ni); refresh(); }); noteWrap.appendChild(ni); td.appendChild(noteWrap);
+      tr.appendChild(td); tb.appendChild(tr);
+    });
+    body.appendChild(t);
+  } else if (s.kind === "content") {
+    var groups = [["services", "Services"], ["products", "Products and modules"], ["solutions", "Solutions by industry"], ["insights", "Insight articles"], ["team", "Team"]];
+    groups.forEach(function (gr) {
+      body.appendChild(el("h3", { text: gr[1], style: "margin:20px 0 4px;font-size:14px;letter-spacing:.02em" }));
+      var t = el("table", { class: "t" }); var tb = el("tbody"); t.appendChild(tb);
+      (SITE_CONTENT[gr[0]] || []).forEach(function (it) {
+        var key = gr[0] + ":" + it.id, c = state.content[key] || (state.content[key] = { status: "", note: "" });
+        var tr = el("tr");
+        tr.appendChild(el("td", { style: "width:58%" }, [el("b", { text: it.title }), el("span", { class: "sub", text: (it.text || "").slice(0, 190) + ((it.text || "").length > 190 ? "…" : "") })]));
+        var td = el("td"); var nw = el("div", { class: "note" }); nw.hidden = c.status !== "edit";
+        td.appendChild(seg("c_" + key, [["keep", "Keep"], ["edit", "Edit"], ["remove", "Remove"]], c.status, function (v) { c.status = v; nw.hidden = v !== "edit"; refresh(); }, it.title));
+        var ni = el("input", { type: "text", "aria-label": "What should change? (" + it.title + ")", placeholder: "What should change?", value: c.note || "" });
+        ni.addEventListener("input", function () { c.note = ni.value; checkSecretGeneric(ni); refresh(); }); nw.appendChild(ni); td.appendChild(nw);
+        tr.appendChild(td); tb.appendChild(tr);
+      });
+      body.appendChild(t);
+    });
+    body.appendChild(el("div", { class: "legend", text: "Tip: if you are happy with the sample copy as a first version, mark everything Keep and refine after launch." }));
+    var bulk = el("div", { style: "margin-top:10px" }, [el("button", { class: "btn", type: "button", text: "Mark everything Keep", onclick: function () { Object.keys(state.content).forEach(function (k) { if (!state.content[k].status) state.content[k].status = "keep"; }); rerender(); toast("Unmarked items set to Keep"); } })]);
+    body.appendChild(bulk);
+  } else if (s.kind === "verify") {
+    var ul = el("ul", { class: "verified", style: "list-style:none;padding:0;margin:0" });
+    s.items.forEach(function (it) {
+      var cb = el("input", { type: "checkbox", id: "v_" + it[0] }); cb.checked = !!state.verify[it[0]];
+      cb.addEventListener("change", function () { state.verify[it[0]] = cb.checked; refresh(); });
+      ul.appendChild(el("li", null, [el("label", { for: "v_" + it[0], style: "display:flex;gap:10px;align-items:flex-start;font-weight:400" }, [cb, it[1]])]));
+    });
+    body.appendChild(ul);
+  }
+
+  var cf = el("input", { type: "checkbox", id: "cf-" + s.id }); cf.checked = !!state.confirmed[s.id];
+  cf.addEventListener("change", function () { state.confirmed[s.id] = cf.checked; refresh(); });
+  body.appendChild(el("div", { class: "sectionfoot" }, [el("label", { class: "confirm", for: "cf-" + s.id }, [cf, "Section confirmed"]), el("span", { class: "status", id: "st-" + s.id })]));
+  sec.appendChild(body); return sec;
+}
+function seg(name, opts, cur, onChange, label) {
+  var g = el("div", { class: "seg", role: "radiogroup", "aria-label": label });
+  opts.forEach(function (o) {
+    var r = el("input", { type: "radio", name: name, value: o[0] }); r.checked = cur === o[0];
+    r.addEventListener("change", function () { onChange(o[0]); });
+    g.appendChild(el("label", null, [r, el("span", { text: o[1] })]));
+  });
+  return g;
+}
+function checkSecretGeneric(input) { var bad = looksSecret("", input.value); input.setAttribute("aria-invalid", bad ? "true" : "false"); input.title = bad ? "Looks like a secret: remove it" : ""; }
+
+/* ---------- Completion ---------- */
+function sectionStats(s) {
+  var need = 0, done = 0, open = [];
+  if (s.kind === "fields") s.fields.forEach(function (f) { if (f.required) { need++; if (isFilled(f)) done++; else open.push(f.label); } });
+  else if (s.kind === "decisions") s.items.forEach(function (it) { need++; var d = state.decisions[it[0]] || {}; var ok = d.status === "confirm" || (d.status === "change" && (d.note || "").trim()); if (ok) done++; else open.push(it[1]); });
+  else if (s.kind === "content") Object.keys(state.content).forEach(function (k) { need++; var c = state.content[k]; var ok = c.status === "keep" || c.status === "remove" || (c.status === "edit" && (c.note || "").trim()); if (ok) done++; else open.push(k); });
+  else if (s.kind === "verify") s.items.forEach(function (it) { need++; if (state.verify[it[0]]) done++; else open.push(it[1]); });
+  return { need: need, done: done, open: open };
+}
+function refresh() {
+  var total = 0, ok = 0;
+  SECTIONS.forEach(function (s) {
+    var st = sectionStats(s), complete = st.done === st.need;
+    var confirmed = !!state.confirmed[s.id];
+    total++; if (complete && confirmed) ok++;
+    var chip = document.getElementById("chip-" + s.id), stl = document.getElementById("st-" + s.id), link = document.querySelector('#toc a[href="#sec-' + s.id + '"]');
+    if (chip) { chip.textContent = complete && confirmed ? "Confirmed" : complete ? "Ready to confirm" : st.done + " of " + st.need + " done"; chip.className = "chip" + (complete && confirmed ? " ok" : ""); }
+    if (stl) stl.textContent = complete ? (confirmed ? "Complete." : "All required items filled. Tick Section confirmed when final.") : (st.need - st.done) + " item" + (st.need - st.done === 1 ? "" : "s") + " still open";
+    if (link) link.className = complete && confirmed ? "done" : "";
+  });
+  var pct = Math.round(ok / total * 100);
+  document.getElementById("meterFill").style.width = pct + "%";
+  document.getElementById("meter").setAttribute("aria-valuenow", String(pct));
+  document.getElementById("progText").textContent = ok + " of " + total + " sections confirmed";
+  var chipH = document.getElementById("hoChip"); chipH.textContent = ok === total ? "Ready" : ok + "/" + total + " confirmed"; chipH.className = "chip" + (ok === total ? " ok" : "");
+  save();
+}
+function rerender() {
+  var host = document.getElementById("sections"); host.textContent = "";
+  var toc = document.getElementById("toc"); toc.textContent = "";
+  SECTIONS.forEach(function (s) { host.appendChild(renderSection(s)); toc.appendChild(el("a", { href: "#sec-" + s.id }, [el("span", { class: "dot" }), s.title.replace(/^\d+\.\s*/, "")])); });
+  refresh();
+}
+
+/* ---------- Export ---------- */
+function collectSecrets() {
+  var hits = [];
+  SECTIONS.forEach(function (s) { if (s.kind === "fields") s.fields.forEach(function (f) { var v = state.fields[f.id]; if (typeof v === "string" && looksSecret(f.id, v)) hits.push(f.label); }); });
+  Object.keys(state.decisions).forEach(function (k) { if (looksSecret("", state.decisions[k].note)) hits.push("Decision note: " + k); });
+  Object.keys(state.content).forEach(function (k) { if (looksSecret("", state.content[k].note)) hits.push("Content note: " + k); });
+  return hits;
+}
+function buildJson() {
+  var o = JSON.parse(JSON.stringify(state)); o.exportedAt = new Date().toISOString(); return o;
+}
+function buildMd() {
+  var L = [], now = new Date();
+  L.push("# Tophcomm Systems | FS Softwares: launch hand-off");
+  L.push("Prepared by Fritz F. Suarez, CLSSMBB®, CPM®, CLMP®, CLSCM®, CISSP®, PMP® — FS Softwares");
+  L.push("Generated: " + now.toISOString().slice(0, 16).replace("T", " ") + " UTC");
+  var total = SECTIONS.length, ok = SECTIONS.filter(function (s) { var st = sectionStats(s); return st.done === st.need && state.confirmed[s.id]; }).length;
+  L.push("Sections confirmed: " + ok + " of " + total + "\n");
+  SECTIONS.forEach(function (s) {
+    var st = sectionStats(s);
+    L.push("## " + s.title + "  [" + (state.confirmed[s.id] && st.done === st.need ? "CONFIRMED" : st.done === st.need ? "FILLED, NOT CONFIRMED" : "OPEN: " + (st.need - st.done) + " item(s)") + "]");
+    if (s.kind === "fields") s.fields.forEach(function (f) {
+      var v = state.fields[f.id]; if (Array.isArray(v)) v = v.join(", ");
+      L.push("- " + f.label + ": " + (v && String(v).trim() ? v : "(empty)") + (f.required && !isFilled(f) ? "  <-- REQUIRED" : ""));
+    });
+    if (s.kind === "decisions") s.items.forEach(function (it) { var d = state.decisions[it[0]] || {}; L.push("- " + it[1] + ": " + (d.status === "confirm" ? "CONFIRMED as is" : d.status === "change" ? "CHANGE -> " + (d.note || "(no detail)") : "(not answered)")); });
+    if (s.kind === "content") {
+      var by = { keep: [], edit: [], remove: [], none: [] };
+      Object.keys(state.content).forEach(function (k) { var c = state.content[k]; (by[c.status || "none"]).push(k + (c.status === "edit" ? " -> " + (c.note || "(no detail)") : "")); });
+      L.push("- Keep (" + by.keep.length + "): " + (by.keep.join("; ") || "-"));
+      L.push("- Edit (" + by.edit.length + "):" + (by.edit.length ? "\n  - " + by.edit.join("\n  - ") : " -"));
+      L.push("- Remove (" + by.remove.length + "): " + (by.remove.join("; ") || "-"));
+      L.push("- Not yet marked (" + by.none.length + "): " + (by.none.join("; ") || "-"));
+    }
+    if (s.kind === "verify") s.items.forEach(function (it) { L.push("- [" + (state.verify[it[0]] ? "x" : " ") + "] " + it[1]); });
+    L.push("");
+  });
+  L.push("Reminder: no secrets were collected here. Turnstile secret, Resend key and IP hash salt go only into Cloudflare/GitHub secrets.");
+  return L.join("\n");
+}
+function generate() {
+  var hits = collectSecrets(), status = document.getElementById("hoStatus");
+  if (hits.length) {
+    status.textContent = "Blocked: remove the secret-looking value in: " + hits.join(", ") + ".";
+    status.style.color = "var(--bad)"; ["copyMd", "copyJson", "dlJson"].forEach(function (id) { document.getElementById(id).disabled = true; });
+    document.getElementById("outMd").value = ""; document.getElementById("outJson").value = "";
+    toast("Export blocked: a field looks like a secret"); return;
+  }
+  status.style.color = ""; status.textContent = "Generated " + new Date().toLocaleTimeString() + ". Copy the summary and paste it into the chat.";
+  document.getElementById("outMd").value = buildMd(); document.getElementById("outJson").value = JSON.stringify(buildJson(), null, 1);
+  ["copyMd", "copyJson", "dlJson"].forEach(function (id) { document.getElementById(id).disabled = false; });
+}
+function copyFrom(id, label) {
+  var ta = document.getElementById(id); ta.focus(); ta.select();
+  var done = function () { toast(label + " copied"); };
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(ta.value).then(done, function () { try { document.execCommand("copy"); done(); } catch (e) { toast("Press Ctrl+C to copy"); } });
+  else { try { document.execCommand("copy"); done(); } catch (e) { toast("Press Ctrl+C to copy"); } }
+}
+function download() {
+  var blob = new Blob([document.getElementById("outJson").value], { type: "application/json" });
+  var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "Tophcomm-Handoff-" + new Date().toISOString().slice(0, 10) + ".json";
+  document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+function restore() {
+  var err = document.getElementById("impErr"); err.textContent = "";
+  try {
+    var o = JSON.parse(document.getElementById("imp").value);
+    if (!o || o.app !== "tophcomm-handoff") throw new Error("This is not a Tophcomm hand-off JSON.");
+    var hits = []; JSON.stringify(o, function (k, v) { if (typeof v === "string" && looksSecret(k, v)) hits.push(k || "value"); return v; });
+    if (hits.length) throw new Error("It contains a secret-looking value (" + hits[0] + "). Remove it first.");
+    state = { app: o.app, v: 1, fields: o.fields || {}, decisions: o.decisions || {}, content: o.content || {}, verify: o.verify || {}, confirmed: o.confirmed || {} };
+    ensureContent(); rerender(); toast("Answers restored");
+  } catch (e) { err.textContent = e.message || "Could not read that JSON."; }
+}
+function ensureContent() { Object.keys(SITE_CONTENT).forEach(function (g) { SITE_CONTENT[g].forEach(function (it) { var k = g + ":" + it.id; if (!state.content[k]) state.content[k] = { status: "", note: "" }; }); }); }
+
+/* ---------- Boot ---------- */
+ensureContent();
+rerender();
+document.getElementById("genBtn").addEventListener("click", generate);
+document.getElementById("copyMd").addEventListener("click", function () { copyFrom("outMd", "Summary"); });
+document.getElementById("copyJson").addEventListener("click", function () { copyFrom("outJson", "JSON"); });
+document.getElementById("dlJson").addEventListener("click", download);
+document.getElementById("impBtn").addEventListener("click", restore);
+document.getElementById("resetBtn").addEventListener("click", function () { if (confirm("Clear every answer on this page?")) { state = blank(); ensureContent(); try { localStorage.removeItem(STORE_KEY); } catch (e) {} rerender(); toast("Cleared"); } });
+var themeBtn = document.getElementById("themeBtn");
+function syncTheme() { var t = document.documentElement.getAttribute("data-theme"); themeBtn.textContent = t === "dark" ? "Light" : "Dark"; themeBtn.setAttribute("aria-label", "Switch to " + (t === "dark" ? "light" : "dark") + " theme"); }
+themeBtn.addEventListener("click", function () { var t = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark"; document.documentElement.setAttribute("data-theme", t); try { localStorage.setItem("tc-handoff-theme", t); } catch (e) {} syncTheme(); });
+syncTheme();
+</script>
+</body>
+</html>

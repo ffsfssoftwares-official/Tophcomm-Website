@@ -1,0 +1,56 @@
+name: QA (build, Worker tests, browser tests)
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@39370e3970a6d050c480ffad4ff0ed4d3fdee5af # v4.1.0
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            workers/contact-form/package-lock.json
+
+      - name: Install site dependencies (lockfile only)
+        run: npm ci
+
+      - name: Install Worker dependencies (lockfile only)
+        run: npm ci --prefix workers/contact-form
+
+      - name: Typecheck site and Worker
+        run: |
+          npm run typecheck
+          npm run typecheck --prefix workers/contact-form
+
+      - name: Production dependency audit (fail on high or critical)
+        run: |
+          npm audit --omit=dev --audit-level=high
+          npm audit --omit=dev --audit-level=high --prefix workers/contact-form
+
+      - name: Build
+        run: npm run build
+
+      - name: Install Chromium for browser tests
+        run: npx playwright install --with-deps chromium
+
+      - name: Worker behaviour tests and browser tests (functional, security headers, axe accessibility)
+        run: npm test

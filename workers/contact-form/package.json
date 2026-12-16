@@ -1,0 +1,21 @@
+{
+  "name": "tophcomm-forms-worker",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc --noEmit",
+    "test": "esbuild src/index.ts --bundle --format=esm --target=es2022 --outfile=.test-build/worker.mjs --log-level=warning && node test/behaviour.mjs"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "4.20241112.0",
+    "esbuild": "0.28.2",
+    "typescript": "5.6.3",
+    "wrangler": "4.173.1"
+  }
+}

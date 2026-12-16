@@ -1,0 +1,77 @@
+import { Link } from "react-router-dom";
+import { LegalLayout } from "@/components/LegalLayout";
+import { SITE } from "@/config";
+
+export default function Privacy() {
+  return (
+    <LegalLayout
+      title="Privacy policy"
+      path="/privacy"
+      updated="15 December 2026"
+      description="How Tophcomm Systems and FS Softwares collect, use, store and protect personal data, aligned with the Philippine Data Privacy Act (RA 10173) and GDPR principles."
+    >
+      <h2>1. Who we are</h2>
+      <p>
+        This website is operated by {SITE.name}, with FS Softwares as its products division (together, &ldquo;we&rdquo;). We are based in the {SITE.country}. You can reach us about privacy at{" "}
+        <a href={`mailto:${SITE.emails.hello}`}>{SITE.emails.hello}</a>.
+      </p>
+
+      <h2>2. What we collect</h2>
+      <ul>
+        <li>
+          <strong>Details you send us</strong> through the contact form, quote wizard or newsletter signup: name, email address, company, phone number (optional), your message or project description, timeline, location and budget range.
+        </li>
+        <li>
+          <strong>Technical data</strong> processed by our edge provider to deliver and protect the site: IP address, browser type and request metadata. This is used for security and reliability.
+        </li>
+        <li>
+          <strong>Aggregate analytics</strong> from Cloudflare Web Analytics, which is cookie-less and does not track you across sites.
+        </li>
+      </ul>
+      <p>We do not use advertising cookies and we do not sell personal data.</p>
+
+      <h2>3. Why we use it (lawful basis)</h2>
+      <ul>
+        <li>To respond to your enquiry or prepare a quote (consent and steps at your request before a contract).</li>
+        <li>To send newsletter updates, only if you subscribe (consent). You can unsubscribe at any time.</li>
+        <li>To secure and improve the website (legitimate interests).</li>
+      </ul>
+
+      <h2>4. Who we share it with</h2>
+      <p>We use a small number of service providers to operate the site. They process data on our behalf under appropriate terms:</p>
+      <ul>
+        <li>Cloudflare: DNS, network security, form processing (Workers), spam protection (Turnstile) and analytics.</li>
+        <li>GitHub: hosting of the static website files. Form submissions do not pass through GitHub.</li>
+        <li>An email delivery provider that forwards form submissions to our inbox.</li>
+        <li>Cal.com, only if you choose to book a call (loaded when you open the booking dialog).</li>
+      </ul>
+      <p>Some providers operate outside the Philippines, so data may be transferred internationally with appropriate safeguards.</p>
+
+      <h2>5. How long we keep it</h2>
+      <p>
+        We keep enquiries for as long as needed to respond and for up to 24 months afterwards, unless a client relationship requires longer. Newsletter subscriptions are kept until you unsubscribe. Technical logs are kept by our providers for short, security-related periods.
+      </p>
+
+      <h2>6. Your rights</h2>
+      <p>
+        Under the Philippine Data Privacy Act of 2012 and, where applicable, the GDPR, you may request access to your data, correction, erasure or blocking, objection to processing, data portability and withdrawal of consent. You also have the right to lodge a complaint with the National Privacy Commission of the Philippines or your local authority. Email us to exercise any right.
+      </p>
+
+      <h2>7. Security</h2>
+      <p>
+        We apply technical and organizational measures described on our <Link to="/security">security page</Link>, including encryption in transit, input validation, rate limiting and restricted access. No system is perfectly secure, so please avoid sending sensitive personal information through the forms.
+      </p>
+
+      <h2>8. Cookies</h2>
+      <p>
+        We do not set tracking cookies. See the <Link to="/cookies">cookie notice</Link> for detail on storage used by the site.
+      </p>
+
+      <h2>9. Children</h2>
+      <p>This website is for business audiences and is not directed at children.</p>
+
+      <h2>10. Changes</h2>
+      <p>We will update this page when our practices change and revise the date above.</p>
+    </LegalLayout>
+  );
+}

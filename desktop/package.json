@@ -1,0 +1,14 @@
+{
+  "name": "tophcomm-desktop",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "icons": "tauri icon app-icon.png -o src-tauri/icons",
+    "dev:web": "tauri dev --config src-tauri/tauri.conf.json",
+    "build:web": "tauri build --config src-tauri/tauri.conf.json",
+    "build:standalone": "tauri build --config src-tauri/tauri.standalone.conf.json --features standalone"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.1.0"
+  }
+}

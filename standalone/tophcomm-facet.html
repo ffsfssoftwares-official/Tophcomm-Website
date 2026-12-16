@@ -1,0 +1,836 @@
+<!doctype html>
+<!--
+  Tophcomm Systems x FS Softwares: "Designed in glass" experience
+  Facet UI/UX theme. Plain HTML, CSS and JS. No build step, no images (everything is drawn in code).
+  three.js 0.169.0 and the Inter variable font come from jsDelivr (pinned versions).
+
+  Prepared by Fritz F. Suarez, CLSSMBB, CPM, CLMP, CLSCM, CISSP, PMP | FS Softwares
+
+  Theme: dark Facet (default) with an optional light theme. The choice is remembered in localStorage.
+  If this page is served from a site that sends a strict Content-Security-Policy, allow
+  https://cdn.jsdelivr.net for script-src and font-src, or vendor the two files locally.
+-->
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tophcomm Systems | Integrated innovation. Smart solutions.</title>
+<meta name="description" content="Tophcomm Systems delivers telecom infrastructure services and enterprise software. FS Softwares builds the ERP. Integrated innovation. Smart solutions.">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#050507">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2317171b'/%3E%3Cpath d='M8 9h16v4H18v10h-4V13H8z' fill='%23dcdce0'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="preload" as="font" type="font/woff2" crossorigin href="https://cdn.jsdelivr.net/npm/@fontsource-variable/inter@5.3.2/files/inter-latin-wght-normal.woff2">
+<noscript><style>#static{display:block!important}#gl,.layer,#theme,#defs,#back{display:none!important}</style></noscript>
+<style>
+@font-face{
+  font-family:"Inter";font-style:normal;font-display:swap;font-weight:100 900;
+  src:url("https://cdn.jsdelivr.net/npm/@fontsource-variable/inter@5.3.2/files/inter-latin-wght-normal.woff2") format("woff2-variations"),
+      url("https://cdn.jsdelivr.net/npm/@fontsource-variable/inter@5.3.2/files/inter-latin-wght-normal.woff2") format("woff2");
+  unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+:root{
+  --bg:#050507; --fg:#dcdce0; --muted:rgba(255,255,255,.55); --faint:rgba(255,255,255,.34);
+  --line:rgba(255,255,255,.1); --chip:rgba(20,20,26,.72); --accent:#b9abff; --ok:#36d67e;
+  --card:#101014; --card2:#17171b;
+}
+[data-theme="light"]{
+  --bg:#e6e7ed; --fg:#16161b; --muted:rgba(14,14,24,.64); --faint:rgba(14,14,24,.46);
+  --line:rgba(14,14,24,.14); --chip:rgba(255,255,255,.7); --accent:#5a43d8; --ok:#0f9d58;
+  --card:#f5f5f8; --card2:#ffffff;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);overflow:hidden;
+  font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;transition:background .35s}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block;outline:none}
+.skip{position:fixed;left:12px;top:-60px;z-index:20;background:var(--fg);color:var(--bg);padding:10px 14px;border-radius:8px;font:500 14px Inter,sans-serif;text-decoration:none}
+.skip:focus{top:12px}
+
+/* DOM text layers: invisible copies of the printed text, projected onto the tilted glass (real selection, links, buttons) */
+.layer{position:fixed;left:0;top:0;transform-origin:0 0;pointer-events:none;visibility:hidden;z-index:2}
+.layer.on{visibility:visible}
+.layer .t,.layer a,.layer button,.layer h1,.layer p{position:absolute;margin:0;padding:0;color:transparent;white-space:nowrap;
+  font-family:Inter,ui-sans-serif,system-ui,sans-serif;background:none;border:0;text-decoration:none;font-kerning:normal}
+.layer ::selection,.layer::selection{background:rgba(64,128,255,.5);color:transparent}
+.layer a,.layer button{pointer-events:auto;cursor:pointer;border-radius:6px}
+.layer .t{pointer-events:auto;user-select:text;cursor:text}
+.layer a:focus-visible,.layer button:focus-visible,#back:focus-visible,#theme:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+
+/* Definitions view (after the shatter) */
+#defs{position:fixed;z-index:3;left:32.4%;width:33.9%;top:0;opacity:0;visibility:hidden;pointer-events:none;
+  transition:opacity .4s ease,visibility 0s linear .4s;color:var(--fg)}
+#defs.show{opacity:1;visibility:visible;pointer-events:auto;transition:opacity .4s ease .28s,visibility 0s}
+#defs.hide{transition:opacity .25s ease,visibility 0s linear .25s}
+#defs h2{margin:0;font-weight:650;font-size:clamp(18px,1.36vw,28px);letter-spacing:-.022em;line-height:1.2;color:var(--fg)}
+#defs p{margin:clamp(14px,1.05vw,22px) 0 0;font-size:clamp(12.5px,.73vw,17px);line-height:1.72;color:var(--muted);max-width:68ch}
+#defs p b{font-weight:600;color:var(--fg)}
+#back{position:fixed;z-index:4;display:none;align-items:center;justify-content:center;background:none;border:0;padding:0;cursor:pointer;
+  color:var(--fg);font:500 clamp(13px,.66vw,17px)/1 Inter,sans-serif;transition:color .18s}
+#back:hover,#back:focus-visible{color:var(--accent)}
+#back.on{display:flex}
+#back.wait{pointer-events:none}
+
+/* Theme toggle */
+#theme{position:fixed;right:max(16px,env(safe-area-inset-right));bottom:max(14px,env(safe-area-inset-bottom));z-index:6;display:flex;align-items:center;gap:8px;
+  height:36px;padding:0 13px 0 11px;border-radius:999px;border:1px solid var(--line);background:var(--chip);color:var(--fg);
+  font:500 12px/1 Inter,sans-serif;cursor:pointer;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);transition:border-color .2s}
+#theme:hover{border-color:var(--accent)}
+#theme svg{width:15px;height:15px;flex:none}
+
+/* Static fallback (no WebGL, reduced motion, script failure) */
+#static{display:none;position:fixed;inset:0;overflow:auto;z-index:1;background:var(--bg);color:var(--fg)}
+.no-gl #static{display:block}
+.no-gl #gl,.no-gl .layer,.no-gl #defs,.no-gl #back{display:none!important}
+.no-gl html,.no-gl body{overflow:auto}
+.s-wrap{max-width:1100px;margin:0 auto;padding:16px 20px 90px}
+.s-nav{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 20px;border:1px solid var(--line);border-radius:20px;background:var(--card);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
+.s-brand{display:flex;align-items:center;gap:10px;font-weight:600;color:var(--fg);text-decoration:none}
+.s-brand i{display:block;width:22px;height:22px;border-radius:6px;background:linear-gradient(135deg,var(--fg),var(--accent))}
+.s-nav nav{display:flex;gap:22px;flex-wrap:wrap}
+.s-nav a{color:var(--muted);text-decoration:none;font-size:14px}
+.s-nav a:hover{color:var(--fg)}
+.s-hero{margin-top:14px;padding:clamp(28px,6vw,72px);border:1px solid var(--line);border-radius:26px;background:linear-gradient(160deg,var(--card2),var(--card));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.07)}
+.s-eyebrow{font-size:11px;letter-spacing:.2em;color:var(--faint);margin:0 0 22px}
+.s-hero h1{margin:0;font-weight:500;font-size:clamp(40px,8vw,104px);letter-spacing:-.045em;line-height:.97;
+  background:linear-gradient(180deg,var(--fg),var(--muted));-webkit-background-clip:text;background-clip:text;color:transparent}
+.s-hero p.sub{max-width:52ch;margin:26px 0 0;font-size:clamp(15px,1.6vw,19px);line-height:1.55;color:var(--muted)}
+.s-cta{display:flex;align-items:center;gap:26px;flex-wrap:wrap;margin-top:32px}
+.s-pill{display:inline-flex;align-items:center;justify-content:center;height:44px;padding:0 22px;border-radius:7px;background:var(--fg);color:var(--bg);font-weight:500;font-size:14px;text-decoration:none;transition:background .2s}
+.s-pill:hover{background:var(--ok);color:#041009}
+.s-link{color:var(--fg);font-size:14.5px;font-weight:500;text-decoration:none}
+.s-link:hover{text-decoration:underline}
+.s-defs{margin-top:14px;padding:clamp(24px,4vw,44px);border:1px solid var(--line);border-radius:26px;background:var(--card)}
+.s-defs h2{margin:0 0 6px;font-size:22px;font-weight:650;letter-spacing:-.022em}
+.s-defs p{margin:14px 0 0;color:var(--muted);line-height:1.7;font-size:15px;max-width:72ch}
+.s-defs b{color:var(--fg);font-weight:600}
+.s-foot{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:22px;font-size:12px;color:var(--faint)}
+@media (max-width:900px){
+  #defs{left:8%;width:84%}
+  #defs h2{font-size:21px}
+  #defs p{font-size:14.5px}
+  #back{font-size:14px}
+  #theme{width:38px;height:38px;padding:0;justify-content:center;right:max(14px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom))}
+  #theme span{display:none}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+<script>
+/* Classic script (runs even if the module or CDN fails): theme + graceful fallback. */
+(function(){
+  var KEY='tophcomm-facet-theme', root=document.documentElement;
+  function get(){try{return localStorage.getItem(KEY)}catch(e){return null}}
+  window.__facetTheme=function(t,persist){
+    root.setAttribute('data-theme',t);
+    var m=document.querySelector('meta[name="theme-color"]'); if(m) m.setAttribute('content',t==='light'?'#e6e7ed':'#050507');
+    if(persist){try{localStorage.setItem(KEY,t)}catch(e){}}
+    window.dispatchEvent(new CustomEvent('facet-theme',{detail:t}));
+  };
+  var saved=get(); if(saved==='light'||saved==='dark'){root.setAttribute('data-theme',saved);
+    var m=document.querySelector('meta[name="theme-color"]'); if(m&&saved==='light') m.setAttribute('content','#e6e7ed');}
+  var reduce=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var gl=false; try{var c=document.createElement('canvas');gl=!!(c.getContext('webgl2')||c.getContext('webgl'))}catch(e){}
+  if(reduce||!gl) root.classList.add('no-gl');
+  window.__facetFallbackTimer=setTimeout(function(){ if(!window.__facetStarted) root.classList.add('no-gl') },9000);
+})();
+</script>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<a class="skip" href="#static">Skip to content</a>
+
+<canvas id="gl" role="img" aria-label="Tophcomm Systems: Integrated innovation. Smart solutions. Interactive smoked-glass page."></canvas>
+
+<div class="layer" id="navLayer" aria-label="Site navigation"></div>
+<div class="layer" id="panelLayer"></div>
+
+<section id="defs" aria-labelledby="defsTitle" aria-live="polite">
+  <h2 id="defsTitle">Our work, in five terms.</h2>
+  <p><b>Telecom infrastructure</b> &mdash; End-to-end delivery support for infrastructure rollouts: planning, civil and installation coordination, quality control and handover documentation.</p>
+  <p><b>Network deployment</b> &mdash; Structured deployment and post-launch optimization, from configuration baselines to performance review cycles.</p>
+  <p><b>Enterprise software</b> &mdash; Custom applications designed with security, maintainability and operational fit as first-class requirements.</p>
+  <p><b>FS Softwares ERP</b> &mdash; A desktop-first ERP for construction and architectural firms: project costing, procurement, inventory, accounting, document control and reporting.</p>
+  <p><b>Security and compliance</b> &mdash; Assessments, policy design and readiness aligned to recognized frameworks and applicable privacy law.</p>
+</section>
+<button id="back" type="button" aria-label="Back to the page">&larr; Back</button>
+
+<button id="theme" type="button" aria-label="Switch to light theme">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+  <span id="themeLabel">Light</span>
+</button>
+
+<main id="static">
+  <div class="s-wrap">
+    <header class="s-nav">
+      <a class="s-brand" href="https://tophcomm.systems"><i></i>Tophcomm</a>
+      <nav aria-label="Primary">
+        <a href="https://tophcomm.systems/services">Services</a>
+        <a href="https://tophcomm.systems/products">Products</a>
+        <a href="https://tophcomm.systems/solutions">Solutions</a>
+        <a href="https://tophcomm.systems/contact">Contact</a>
+      </nav>
+    </header>
+    <section class="s-hero">
+      <p class="s-eyebrow">TELECOM &middot; ENTERPRISE SOFTWARE</p>
+      <h1>Integrated innovation.</h1>
+      <p class="sub">Telecom infrastructure services and the FS Softwares ERP, engineered end to end. Smart solutions.</p>
+      <div class="s-cta">
+        <a class="s-pill" href="https://tophcomm.systems/get-quote">Get a quote</a>
+        <a class="s-link" href="https://tophcomm.systems/products">Explore products &rarr;</a>
+      </div>
+    </section>
+    <section class="s-defs" aria-labelledby="sDefsTitle">
+      <h2 id="sDefsTitle">Our work, in five terms.</h2>
+      <p><b>Telecom infrastructure</b> &mdash; End-to-end delivery support for infrastructure rollouts: planning, civil and installation coordination, quality control and handover documentation.</p>
+      <p><b>Network deployment</b> &mdash; Structured deployment and post-launch optimization, from configuration baselines to performance review cycles.</p>
+      <p><b>Enterprise software</b> &mdash; Custom applications designed with security, maintainability and operational fit as first-class requirements.</p>
+      <p><b>FS Softwares ERP</b> &mdash; A desktop-first ERP for construction and architectural firms: project costing, procurement, inventory, accounting, document control and reporting.</p>
+      <p><b>Security and compliance</b> &mdash; Assessments, policy design and readiness aligned to recognized frameworks and applicable privacy law.</p>
+    </section>
+    <div class="s-foot"><span>&copy; 2026 Tophcomm Systems</span><span>FS Softwares ERP</span></div>
+  </div>
+</main>
+
+<script type="module">
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+/* ============================== configuration ============================== */
+const SITE = 'https://tophcomm.systems';
+const COPY = {
+  brand: 'Tophcomm',
+  eyebrow: 'TELECOM · ENTERPRISE SOFTWARE',
+  h1: ['Integrated', 'innovation.'],
+  sub: 'Telecom infrastructure services and the FS Softwares ERP, engineered end to end. Smart solutions.',
+  cta: 'Get a quote', ctaHref: SITE + '/get-quote',
+  link: 'Explore products →',
+  capL: '© 2026 Tophcomm Systems', capR: 'FS Softwares ERP',
+  nav: [['Services', SITE + '/services'], ['Products', SITE + '/products'], ['Solutions', SITE + '/solutions']],
+  navRight: ['Contact', SITE + '/contact'],
+};
+
+const root = document.documentElement;
+const T = THREE;
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const easeIn3 = t => t * t * t;
+const easeOutBack = t => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
+const rand = (a, b) => a + Math.random() * (b - a);
+
+/* ============================== theme ============================== */
+const PAL = {
+  dark: {
+    bg: 0x050507, glass: 0x17171b, rough: .36, envScene: .42, key: 1.5, envMat: 1, irid: .55,
+    h1a: '#dcdce0', h1b: '#bdbdc3', eyebrow: 'rgba(255,255,255,.38)', sub: 'rgba(255,255,255,.55)',
+    pill: '#ececf0', pillTx: '#0b0b0e', pillHover: '#36d67e', pillHoverTx: '#04120a',
+    link: 'rgba(255,255,255,.9)', cap: 'rgba(255,255,255,.34)', nav: 'rgba(255,255,255,.6)', navHover: 'rgba(255,255,255,.98)',
+    brand: 'rgba(255,255,255,.92)', markA: '#e8e8ee', markB: '#8f86d6',
+  },
+  light: {
+    bg: 0xe6e7ed, glass: 0xf4f5f9, rough: .3, envScene: 1.05, key: 2.1, envMat: 1.1, irid: .5,
+    h1a: '#15151b', h1b: '#3a3a46', eyebrow: 'rgba(14,14,24,.5)', sub: 'rgba(14,14,24,.66)',
+    pill: '#17171b', pillTx: '#f4f4f6', pillHover: '#0f9d58', pillHoverTx: '#ffffff',
+    link: 'rgba(14,14,24,.92)', cap: 'rgba(14,14,24,.46)', nav: 'rgba(14,14,24,.62)', navHover: 'rgba(14,14,24,.98)',
+    brand: 'rgba(14,14,24,.92)', markA: '#17171b', markB: '#5a43d8',
+  },
+};
+let themeName = root.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+const pal = () => PAL[themeName];
+
+/* ============================== renderer, scene, camera ============================== */
+const canvas = document.getElementById('gl');
+const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
+renderer.toneMapping = T.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1;
+renderer.outputColorSpace = T.SRGBColorSpace;
+
+const scene = new T.Scene();
+const camera = new T.PerspectiveCamera(30, 1, 40, 12000);
+const pmrem = new T.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+const keyLight = new T.DirectionalLight(0xdbe6ff, 1.5);
+keyLight.position.set(-700, 800, 1000);
+scene.add(keyLight);
+
+const block = new T.Group();    // the whole tilting slab (nav + panel)
+scene.add(block);
+
+/* ============================== layout state ============================== */
+let W = 1, H = 1, dpr = 1, S = 1, SG = 1;
+let bw = 0, bh = 0, navH = 0, gap = 14, pw = 0, ph = 0, navCY = 0, panelCY = 0, portrait = false, phone = false;
+
+/* ============================== glass material ============================== */
+const glow = { view: { value: new T.Vector3() }, amt: { value: 0 }, r: { value: 300 } };
+function glassMaterial({ withGlow = true, irid = .55, color } = {}) {
+  const p = pal();
+  const m = new T.MeshPhysicalMaterial({
+    color: color ?? p.glass, roughness: p.rough, metalness: 0, clearcoat: .7, clearcoatRoughness: .12,
+    specularIntensity: .7, iridescence: irid, iridescenceIOR: 1.3, iridescenceThicknessRange: [250, 650], envMapIntensity: p.envMat,
+  });
+  if (withGlow) {
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.uGlowView = glow.view; sh.uniforms.uGlowAmt = glow.amt; sh.uniforms.uGlowR = glow.r;
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform vec3 uGlowView;\nuniform float uGlowAmt;\nuniform float uGlowR;')
+        .replace('#include <emissivemap_fragment>',
+          '#include <emissivemap_fragment>\n{ float gd = length(-vViewPosition - uGlowView);\n totalEmissiveRadiance += vec3(.42,.37,.62) * .16 * exp(-1.6 * pow(gd / uGlowR, 2.0)) * uGlowAmt; }');
+    };
+    m.customProgramCacheKey = () => 'tophcomm-glass-glow';
+  }
+  return m;
+}
+
+/* ============================== geometry helpers ============================== */
+function area(pts) { let a = 0; for (let i = 0; i < pts.length; i++) { const p = pts[i], q = pts[(i + 1) % pts.length]; a += p.x * q.y - q.x * p.y; } return a / 2; }
+function ccw(pts) { return area(pts) >= 0 ? pts : pts.slice().reverse(); }
+function insetPoly(pts, d) {            // miter offset of a CCW polygon (positive d shrinks)
+  const n = pts.length, out = [];
+  for (let i = 0; i < n; i++) {
+    const a = pts[(i - 1 + n) % n], p = pts[i], b = pts[(i + 1) % n];
+    let d1x = p.x - a.x, d1y = p.y - a.y, l1 = Math.hypot(d1x, d1y) || 1; d1x /= l1; d1y /= l1;
+    let d2x = b.x - p.x, d2y = b.y - p.y, l2 = Math.hypot(d2x, d2y) || 1; d2x /= l2; d2y /= l2;
+    const n1x = -d1y, n1y = d1x, n2x = -d2y, n2y = d2x;
+    const den = Math.max(.38, 1 + n1x * n2x + n1y * n2y);
+    out.push({ x: p.x + (n1x + n2x) / den * d, y: p.y + (n1y + n2y) / den * d });
+  }
+  return out;
+}
+function roundedShape(pts, r) {
+  const n = pts.length, cs = [];
+  for (let i = 0; i < n; i++) {
+    const p = pts[i], a = pts[(i - 1 + n) % n], b = pts[(i + 1) % n];
+    let v1x = a.x - p.x, v1y = a.y - p.y, la = Math.hypot(v1x, v1y) || 1; v1x /= la; v1y /= la;
+    let v2x = b.x - p.x, v2y = b.y - p.y, lb = Math.hypot(v2x, v2y) || 1; v2x /= lb; v2y /= lb;
+    const ang = Math.acos(clamp(v1x * v2x + v1y * v2y, -1, 1));
+    let t = ang < 1e-3 || ang > Math.PI - 1e-3 ? 0 : r / Math.tan(ang / 2);
+    t = Math.min(t, .46 * Math.min(la, lb));
+    cs.push({ p, p1: { x: p.x + v1x * t, y: p.y + v1y * t }, p2: { x: p.x + v2x * t, y: p.y + v2y * t } });
+  }
+  const sh = new T.Shape();
+  sh.moveTo(cs[0].p2.x, cs[0].p2.y);
+  for (let i = 1; i <= n; i++) { const c = cs[i % n]; sh.lineTo(c.p1.x, c.p1.y); sh.quadraticCurveTo(c.p.x, c.p.y, c.p2.x, c.p2.y); }
+  return sh;
+}
+function centroid(pts) { let x = 0, y = 0; for (const p of pts) { x += p.x; y += p.y; } return { x: x / pts.length, y: y / pts.length }; }
+function bbox(pts) { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const p of pts) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); } return { x0, y0, x1, y1 }; }
+
+function glassGeometry(poly, rad, depth, bevel, curve) {
+  const shape = roundedShape(poly, rad);
+  const g = new T.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelOffset: 0, bevelSegments: 3, curveSegments: curve });
+  g.translate(0, 0, -depth / 2);
+  return g;
+}
+
+/* ============================== the cut pattern ============================== */
+const P0 = {
+  TL: [0, 0], TR: [1, 0], BL: [0, 1], BR: [1, 1],
+  tAB: [.22, 0], tBC: [.515, 0], tCE: [.84, 0], bAD: [.34, 1], bDE: [.865, 1],
+  J0: [.385, .72], J1: [.48, .62], J2: [.716, .49],
+};
+const KIND = { tAB: 'e', tBC: 'e', tCE: 'e', bAD: 'e', bDE: 'e', J0: 'j', J1: 'j', J2: 'j' };
+const CELLS = { A: ['TL', 'tAB', 'J0', 'bAD', 'BL'], B: ['tAB', 'tBC', 'J1', 'J0'], C: ['tBC', 'tCE', 'J2', 'J1'], D: ['J0', 'J1', 'J2', 'bDE', 'bAD'], E: ['tCE', 'TR', 'BR', 'bDE', 'J2'] };
+const DRIFT = {};
+for (const id of Object.keys(KIND)) DRIFT[id] = { px: rand(0, 6.28), py: rand(0, 6.28), tx: rand(10, 20), ty: rand(10, 20) };
+
+function pointAt(id, t, mp, awx, awy) {
+  let [x, y] = P0[id]; const k = KIND[id]; if (!k) return [x, y];
+  const d = DRIFT[id];
+  x += .03 * Math.sin(t * 6.2832 / d.tx + d.px);
+  if (k === 'j') y += .05 * Math.sin(t * 6.2832 / d.ty + d.py);
+  if (mp.amt > .001) {
+    const dx = x - mp.x, dy = y - mp.y, dist = Math.hypot(dx * awx, dy * awy) / Math.max(awx, awy);
+    if (dist < .6) {
+      const f = .05 * mp.amt * Math.pow(1 - dist / .6, 2), len = Math.hypot(dx, dy) || 1;
+      x += dx / len * f; if (k === 'j') y += dy / len * f;
+    }
+  }
+  return [x, y];
+}
+
+/* ============================== pieces ============================== */
+const pieces = [];       // [nav, A, B, C, D, E]
+const spr = () => ({ x: 0, v: 0 });
+function makePiece(id, isNav) {
+  const group = new T.Group();
+  const mat = glassMaterial({ withGlow: true, irid: pal().irid });
+  const glass = new T.Mesh(new T.BufferGeometry(), mat);
+  const textMat = new T.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false });
+  const text = new T.Mesh(new T.BufferGeometry(), textMat);
+  text.renderOrder = 2;
+  group.add(glass, text);
+  block.add(group);
+  const p = {
+    id, isNav, group, glass, text, mat, textMat, cx: 0, cy: 0, half: { w: 1, h: 1 }, lift: spr(), rx: spr(), ry: spr(), hover: 0, lastLocal: { x: 0, y: 0 },
+    fl: { dir: new T.Vector2(1, 0), dist: 0, g: 0, z: 0, axis: new T.Vector3(0, 1, 0), turn: 0, delay: 0 }, p: 0, visible: true,
+  };
+  glass.userData.piece = p;
+  pieces.push(p);
+  return p;
+}
+
+let pageTex = null, navTex = null;
+function setTextUV(geo, ox, oy, w, h) {        // UV from the page position of each vertex (absolute, before centring)
+  const pos = geo.attributes.position, uv = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i++) { uv[i * 2] = (pos.getX(i) - ox + w / 2) / w; uv[i * 2 + 1] = (pos.getY(i) - oy + h / 2) / h; }
+  geo.setAttribute('uv', new T.BufferAttribute(uv, 2));
+}
+
+function buildPiece(p, poly, tex, rect) {     // poly: absolute CCW polygon in rect-local coords (rect centred at 0,0)
+  const D = 13 * SG, bevel = 2.6 * SG, rad = 20 * SG, inset = gap * SG / 2 + bevel;
+  const inner = insetPoly(poly, inset);
+  const c = centroid(inner);
+  const gg = glassGeometry(inner, rad, D, bevel, 6);
+  gg.translate(-c.x, -c.y, 0);
+  p.glass.geometry.dispose(); p.glass.geometry = gg;
+  const tg = new T.ShapeGeometry(roundedShape(inner, rad), 6);
+  setTextUV(tg, rect.cx, rect.cy, rect.w, rect.h);
+  tg.translate(-c.x, -c.y, 0);
+  p.text.geometry.dispose(); p.text.geometry = tg;
+  p.text.position.z = D / 2 + bevel + .6;
+  p.textMat.map = tex;
+  const bb = bbox(inner); p.half.w = (bb.x1 - bb.x0) / 2; p.half.h = (bb.y1 - bb.y0) / 2;
+  p.cx = c.x + rect.cx; p.cy = c.y + rect.cy;
+}
+
+/* ============================== text layout and drawing ============================== */
+const FONT = 'Inter, ui-sans-serif, system-ui, sans-serif';
+const hasLS = 'letterSpacing' in CanvasRenderingContext2D.prototype;
+function tracked(ctx, str, x, y, em, size, align = 'left') {
+  const ls = em * size;
+  if (hasLS) { ctx.letterSpacing = ls + 'px'; ctx.textAlign = align; ctx.fillText(str, x, y); ctx.letterSpacing = '0px'; return; }
+  ctx.textAlign = 'left';
+  let w = 0; for (const ch of str) w += ctx.measureText(ch).width + ls;
+  w -= ls; let cx = align === 'right' ? x - w : align === 'center' ? x - w / 2 : x;
+  for (const ch of str) { ctx.fillText(ch, cx, y); cx += ctx.measureText(ch).width + ls; }
+}
+function measureTracked(ctx, str, em, size) { const ls = em * size; let w = 0; for (const ch of str) w += ctx.measureText(ch).width + ls; return w - ls; }
+const baselineOf = (top, f, lh) => top + (lh - 1.2102 * f) / 2 + .96875 * f;     // Inter metrics: same baseline in canvas and DOM
+const mctx = document.createElement('canvas').getContext('2d');
+function wrapText(str, font, maxW) {
+  mctx.font = font; const words = str.split(' '), lines = []; let cur = '';
+  for (const w of words) { const t = cur ? cur + ' ' + w : w; if (mctx.measureText(t).width > maxW && cur) { lines.push(cur); cur = w; } else cur = t; }
+  if (cur) lines.push(cur); return lines;
+}
+
+let L = null;       // layout in panel pixels (and nav pixels)
+function computeLayout() {
+  const pad = portrait ? Math.max(pw * .075, 20) : Math.max(pw * .06, 28);
+  const o = { pad };
+  o.eyebrow = { f: Math.max(11 * S, 10), y: portrait ? ph * .055 : ph * .135 };
+  const f = portrait ? Math.min((pw - 2 * pad) / 6.3, ph * .12) : Math.min(.078 * pw, .2 * ph);
+  o.h1 = { f, lh: f * .97, top: portrait ? ph * .1 : ph * .26 };
+  o.h1.bottom = o.h1.top + o.h1.lh * 2;
+  const sf = Math.max(18 * S, portrait ? 14.5 : 15.5);
+  const sFont = `400 ${sf}px ${FONT}`;
+  o.sub = { f: sf, lh: sf * 1.55, top: o.h1.bottom + Math.max(30 * S, 18), lines: wrapText(COPY.sub, sFont, portrait ? pw - 2 * pad : Math.min(pw * .46, 640 * Math.max(S, .8))) };
+  o.sub.bottom = o.sub.top + o.sub.lh * o.sub.lines.length;
+  const pillH = Math.max(40 * S, 44), pillW = Math.max(116 * S, 132);
+  o.pill = { x: pad, y: o.sub.bottom + Math.max(34 * S, 22), w: pillW, h: pillH, r: 6, f: Math.max(14 * S, 14.5) };
+  o.link = { f: Math.max(14.5 * S, 15), x: pad + pillW + Math.max(28 * S, 22), cy: o.pill.y + pillH / 2 };
+  o.cap = { f: Math.max(11 * S, 10.5), cy: ph - Math.max(26 * S, 20) };
+  o.capPad = portrait ? pad : Math.max(pw * .026, 20);
+  // nav slab
+  const nf = Math.max(14 * S, 13.5);
+  o.nav = { pad: Math.max(bw * .02, 18), f: nf, brandF: Math.max(15.5 * S, 15), mark: Math.max(22 * S, 20), cy: navH / 2 };
+  const links = phone ? [COPY.nav[1]] : COPY.nav;
+  o.nav.links = links.map(l => ({ label: l[0], href: l[1] }));
+  o.nav.right = { label: COPY.navRight[0], href: COPY.navRight[1] };
+  L = o;
+}
+
+const hover = { name: null };
+function drawPanel(cv) {
+  const p = pal(), ratio = cv.width / pw, ctx = cv.getContext('2d');
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0); ctx.clearRect(0, 0, pw, ph);
+  ctx.textBaseline = 'alphabetic';
+  const { pad } = L;
+  ctx.font = `500 ${L.eyebrow.f}px ${FONT}`; ctx.fillStyle = p.eyebrow;
+  tracked(ctx, COPY.eyebrow, pad, L.eyebrow.y + L.eyebrow.f * .35, .2, L.eyebrow.f);
+  // headline, vertical gradient
+  const g = ctx.createLinearGradient(0, L.h1.top, 0, L.h1.bottom); g.addColorStop(0, p.h1a); g.addColorStop(1, p.h1b);
+  ctx.fillStyle = g; ctx.font = `500 ${L.h1.f}px ${FONT}`;
+  COPY.h1.forEach((line, i) => tracked(ctx, line, pad, baselineOf(L.h1.top + i * L.h1.lh, L.h1.f, L.h1.lh), -.045, L.h1.f));
+  ctx.fillStyle = p.sub; ctx.font = `400 ${L.sub.f}px ${FONT}`;
+  L.sub.lines.forEach((line, i) => { ctx.textAlign = 'left'; ctx.fillText(line, pad, baselineOf(L.sub.top + i * L.sub.lh, L.sub.f, L.sub.lh)); });
+  // pill
+  const pl = L.pill, hp = hover.name === 'pill';
+  ctx.fillStyle = hp ? p.pillHover : p.pill; ctx.beginPath(); ctx.roundRect(pl.x, pl.y, pl.w, pl.h, pl.r); ctx.fill();
+  ctx.fillStyle = hp ? p.pillHoverTx : p.pillTx; ctx.font = `500 ${pl.f}px ${FONT}`; ctx.textAlign = 'center';
+  ctx.fillText(COPY.cta, pl.x + pl.w / 2, pl.y + pl.h / 2 + pl.f * .35);
+  // link
+  ctx.fillStyle = p.link; ctx.font = `500 ${L.link.f}px ${FONT}`; ctx.textAlign = 'left';
+  ctx.fillText(COPY.link, L.link.x, L.link.cy + L.link.f * .35);
+  if (hover.name === 'link') { const w = ctx.measureText(COPY.link).width; ctx.fillRect(L.link.x, L.link.cy + L.link.f * .35 + 3, w, 1.2); }
+  // captions
+  ctx.fillStyle = p.cap; ctx.font = `400 ${L.cap.f}px ${FONT}`;
+  tracked(ctx, COPY.capL, pad, L.cap.cy + L.cap.f * .35, .02, L.cap.f, 'left');
+  if (!portrait) tracked(ctx, COPY.capR, pw - L.capPad, L.cap.cy + L.cap.f * .35, .02, L.cap.f, 'right');
+  ctx.textAlign = 'left';
+}
+const navXs = [];
+function drawNav(cv) {
+  const p = pal(), ratio = cv.width / bw, ctx = cv.getContext('2d');
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0); ctx.clearRect(0, 0, bw, navH);
+  const n = L.nav; ctx.textBaseline = 'alphabetic'; navXs.length = 0;
+  // mark
+  const m = n.mark, mx = n.pad, my = n.cy - m / 2;
+  const mg = ctx.createLinearGradient(mx, my, mx + m, my + m); mg.addColorStop(0, p.markA); mg.addColorStop(1, p.markB);
+  ctx.fillStyle = mg; ctx.beginPath(); ctx.roundRect(mx, my, m, m, m * .26); ctx.fill();
+  ctx.fillStyle = p.brand; ctx.font = `600 ${n.brandF}px ${FONT}`;
+  tracked(ctx, COPY.brand, mx + m + 11, n.cy + n.brandF * .35, -.01, n.brandF);
+  // links
+  ctx.font = `400 ${n.f}px ${FONT}`;
+  let x = phone ? mx + m + 11 + measureTracked(ctx, COPY.brand, -.01, n.brandF) + 28 : Math.max(bw * .18, mx + m + 11 + 140 * S + 60);
+  const gapX = Math.max(40 * S, 22);
+  n.links.forEach((l, i) => {
+    const w = ctx.measureText(l.label).width;
+    ctx.fillStyle = hover.name === 'nav' + i ? p.navHover : p.nav; ctx.fillText(l.label, x, n.cy + n.f * .35);
+    navXs[i] = { x, w }; x += w + gapX;
+  });
+  const rw = ctx.measureText(n.right.label).width, rx = bw - n.pad - rw;
+  ctx.fillStyle = hover.name === 'navR' ? p.navHover : p.nav; ctx.fillText(n.right.label, rx, n.cy + n.f * .35);
+  navXs.right = { x: rx, w: rw };
+}
+
+function makeCanvasTexture(w, h, scale) {
+  const cv = document.createElement('canvas'); cv.width = Math.round(w * scale); cv.height = Math.round(h * scale);
+  const t = new T.CanvasTexture(cv); t.colorSpace = T.SRGBColorSpace; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  t.minFilter = T.LinearMipmapLinearFilter; t.magFilter = T.LinearFilter; return t;
+}
+function redrawTextures() { drawPanel(pageTex.image); pageTex.needsUpdate = true; drawNav(navTex.image); navTex.needsUpdate = true; }
+
+/* ============================== DOM text layers ============================== */
+const navLayer = document.getElementById('navLayer'), panelLayer = document.getElementById('panelLayer');
+function place(el, o) {
+  const s = el.style; s.left = (o.x ?? 0) + 'px'; s.top = (o.y ?? 0) + 'px';
+  if (o.w != null) s.width = o.w + 'px'; if (o.h != null) s.height = o.h + 'px';
+  if (o.f) s.fontSize = o.f + 'px'; if (o.lh) s.lineHeight = o.lh + 'px'; if (o.ls != null) s.letterSpacing = o.ls + 'em'; if (o.wt) s.fontWeight = o.wt;
+  if (o.align) s.textAlign = o.align;
+}
+const mk = (tag, parent, cls) => { const e = document.createElement(tag); if (cls) e.className = cls; parent.appendChild(e); return e; };
+function hov(el, name) { el.addEventListener('pointerenter', () => setHover(name)); el.addEventListener('pointerleave', () => setHover(null)); el.addEventListener('focus', () => setHover(name)); el.addEventListener('blur', () => setHover(null)); }
+function setHover(name) { if (hover.name === name) return; hover.name = name; if (pageTex) redrawTextures(); }
+let linkBtn = null;
+function buildLayers() {
+  panelLayer.textContent = ''; navLayer.textContent = '';
+  panelLayer.style.width = pw + 'px'; panelLayer.style.height = ph + 'px';
+  navLayer.style.width = bw + 'px'; navLayer.style.height = navH + 'px';
+  const { pad } = L;
+  const eb = mk('p', panelLayer, 't'); eb.textContent = COPY.eyebrow;
+  place(eb, { x: pad, y: L.eyebrow.y - L.eyebrow.f * .6, f: L.eyebrow.f, lh: L.eyebrow.f * 1.2, ls: .2, wt: 500 });
+  const h1 = mk('h1', panelLayer, 't'); h1.innerHTML = COPY.h1.join('<br>');
+  place(h1, { x: pad, y: L.h1.top, w: pw - 2 * pad, h: L.h1.lh * 2, f: L.h1.f, lh: L.h1.lh, ls: -.045, wt: 500 });
+  const sub = mk('p', panelLayer, 't'); sub.innerHTML = L.sub.lines.join('<br>');
+  place(sub, { x: pad, y: L.sub.top, w: pw - 2 * pad, h: L.sub.lh * L.sub.lines.length, f: L.sub.f, lh: L.sub.lh, wt: 400 });
+  const pill = mk('a', panelLayer); pill.href = COPY.ctaHref; pill.textContent = COPY.cta;
+  place(pill, { x: L.pill.x, y: L.pill.y, w: L.pill.w, h: L.pill.h, f: L.pill.f, lh: L.pill.h, wt: 500, align: 'center' }); hov(pill, 'pill');
+  linkBtn = mk('button', panelLayer); linkBtn.type = 'button'; linkBtn.textContent = COPY.link;
+  mctx.font = `500 ${L.link.f}px ${FONT}`; const lw = mctx.measureText(COPY.link).width;
+  place(linkBtn, { x: L.link.x - 6, y: L.link.cy - L.link.f * .9, w: lw + 12, h: L.link.f * 1.8, f: L.link.f, lh: L.link.f * 1.8, wt: 500, align: 'center' });
+  linkBtn.addEventListener('click', () => shatter()); hov(linkBtn, 'link');
+  const cl = mk('p', panelLayer, 't'); cl.textContent = COPY.capL;
+  place(cl, { x: pad, y: L.cap.cy - L.cap.f * .8, f: L.cap.f, lh: L.cap.f * 1.6, ls: .02, wt: 400 });
+  if (!portrait) { const cr = mk('p', panelLayer, 't'); cr.textContent = COPY.capR; mctx.font = `400 ${L.cap.f}px ${FONT}`;
+  place(cr, { x: pw - L.capPad - mctx.measureText(COPY.capR).width - 4, y: L.cap.cy - L.cap.f * .8, f: L.cap.f, lh: L.cap.f * 1.6, ls: .02, wt: 400 }); }
+  // nav (positions come from the drawn texture so the hit areas line up)
+  drawNav(navTex.image);
+  const n = L.nav;
+  const brand = mk('a', navLayer); brand.href = SITE; brand.textContent = COPY.brand; brand.setAttribute('aria-label', 'Tophcomm Systems home');
+  place(brand, { x: n.pad, y: n.cy - n.mark, w: n.mark + 11 + 110, h: n.mark * 2, f: n.brandF, lh: n.mark * 2, wt: 600 });
+  n.links.forEach((l, i) => { const a = mk('a', navLayer); a.href = l.href; a.textContent = l.label; const q = navXs[i];
+    place(a, { x: q.x - 8, y: n.cy - n.f, w: q.w + 16, h: n.f * 2, f: n.f, lh: n.f * 2, wt: 400, align: 'center' }); hov(a, 'nav' + i); });
+  const r = mk('a', navLayer); r.href = n.right.href; r.textContent = n.right.label;
+  place(r, { x: navXs.right.x - 8, y: n.cy - n.f, w: navXs.right.w + 16, h: n.f * 2, f: n.f, lh: n.f * 2, wt: 400, align: 'center' }); hov(r, 'navR');
+}
+
+/* ============================== homography: DOM layer -> tilted glass ============================== */
+function solveH(src, dst) {
+  const A = [], b = [];
+  for (let i = 0; i < 4; i++) {
+    const [x, y] = src[i], [X, Y] = dst[i];
+    A.push([x, y, 1, 0, 0, 0, -x * X, -y * X]); b.push(X);
+    A.push([0, 0, 0, x, y, 1, -x * Y, -y * Y]); b.push(Y);
+  }
+  const n = 8;
+  for (let i = 0; i < n; i++) {
+    let m = i; for (let r = i + 1; r < n; r++) if (Math.abs(A[r][i]) > Math.abs(A[m][i])) m = r;
+    [A[i], A[m]] = [A[m], A[i]]; [b[i], b[m]] = [b[m], b[i]];
+    for (let r = i + 1; r < n; r++) { const f = A[r][i] / A[i][i]; for (let c = i; c < n; c++) A[r][c] -= f * A[i][c]; b[r] -= f * b[i]; }
+  }
+  const h = new Array(n);
+  for (let i = n - 1; i >= 0; i--) { let s = b[i]; for (let c = i + 1; c < n; c++) s -= A[i][c] * h[c]; h[i] = s / A[i][i]; }
+  return h;
+}
+const _v = new T.Vector3();
+function project(x, y, z) { _v.set(x, y, z); block.localToWorld(_v); _v.project(camera); return [(_v.x + 1) / 2 * W, (1 - _v.y) / 2 * H]; }
+function mapLayer(layer, w, h, cx, cy, z) {
+  const dst = [project(cx - w / 2, cy + h / 2, z), project(cx + w / 2, cy + h / 2, z), project(cx + w / 2, cy - h / 2, z), project(cx - w / 2, cy - h / 2, z)];
+  const k = solveH([[0, 0], [w, 0], [w, h], [0, h]], dst);
+  layer.style.transform = `matrix3d(${k[0]},${k[3]},0,${k[6]},${k[1]},${k[4]},0,${k[7]},0,0,1,0,${k[2]},${k[5]},0,1)`;
+}
+
+/* ============================== (re)build everything ============================== */
+function layoutBlock() {
+  phone = W < 640; portrait = W < H * .9 && W < 1000 || W < 640;
+  const mx = W * .055, my = phone ? 16 : H * .085;
+  bw = W - 2 * mx; bh = H - 2 * my; S = bw / 1730; SG = Math.max(S, .5);
+  navH = Math.max(.108 * bh, phone ? 64 : 0); gap = 14;
+  pw = bw; ph = bh - navH - gap * Math.max(SG, .6);
+  navCY = bh / 2 - navH / 2; panelCY = -bh / 2 + ph / 2;
+  glow.r.value = 300 * SG;
+}
+function fullRebuild() {
+  layoutBlock(); computeLayout();
+  if (pageTex) pageTex.dispose(); if (navTex) navTex.dispose();
+  const scale = clamp(dpr, 1.5, 2);
+  pageTex = makeCanvasTexture(pw, ph, scale); navTex = makeCanvasTexture(bw, navH, scale);
+  drawPanel(pageTex.image); drawNav(navTex.image); pageTex.needsUpdate = navTex.needsUpdate = true;
+  buildLayers(); drawNav(navTex.image); navTex.needsUpdate = true;
+  if (!pieces[0]) makePiece('nav', true);
+  rebuildCells(performance.now() / 1000, true); buildNav(); buildSliver();
+}
+function buildNav() {
+  const nav = pieces[0], w = bw, h = navH;
+  const poly = ccw([{ x: -w / 2, y: h / 2 }, { x: w / 2, y: h / 2 }, { x: w / 2, y: -h / 2 }, { x: -w / 2, y: -h / 2 }]);
+  buildPiece(nav, poly, navTex, { cx: 0, cy: 0, w, h });
+  nav.cy += navCY; nav.rectCY = navCY;
+}
+const mp = { x: .5, y: .5, amt: 0 };
+function rebuildCells(t, force) {
+  const aspX = portrait ? ph : pw, aspY = portrait ? pw : ph;
+  const ids = Object.keys(CELLS);
+  const cache = {};
+  for (const id of Object.keys(P0)) cache[id] = pointAt(id, t, mp, aspX, aspY);
+  ids.forEach((cid, i) => {
+    const piece = pieces[i + 1] || makePiece(cid, false);
+    const poly = CELLS[cid].map(pid => { let [x, y] = cache[pid]; if (portrait) [x, y] = [y, x]; return { x: (x - .5) * pw, y: (.5 - y) * ph }; });
+    buildPiece(piece, ccw(poly), pageTex, { cx: 0, cy: 0, w: pw, h: ph });
+    piece.cy += panelCY;
+  });
+}
+
+/* ============================== "Back" sliver ============================== */
+const sliver = { group: new T.Group(), mesh: null, scale: 0, target: 0, hover: false, rx: spr(), ry: spr(), box: null };
+scene.add(sliver.group); sliver.group.visible = false;
+const backBtn = document.getElementById('back');
+function buildSliver() {
+  const k = W / 1918;
+  const small = W < 900;
+  let f = [[.147, .243], [.252, .169], [.287, .277], [.151, .258]];
+  let pts = f.map(([a, b]) => ({ x: a * W, y: b * H }));
+  if (small) { // keep it tappable on phones: scale about its centre and move to the top-left
+    const bb0 = bbox(pts), s = 112 / Math.max(bb0.x1 - bb0.x0, bb0.y1 - bb0.y0), c = centroid(pts), tx = Math.max(.2 * W, 80), ty = Math.max(.1 * H, 64);
+    pts = pts.map(p => ({ x: tx + (p.x - c.x) * s, y: ty + (p.y - c.y) * s }));
+  }
+  const c = centroid(pts); const rel = ccw(pts.map(p => ({ x: p.x - c.x, y: -(p.y - c.y) })));
+  const kk = small ? Math.max(k, .5) : k;
+  const geo = glassGeometry(rel, 7 * kk + 2, 11 * kk, 2.4 * kk, 6);
+  if (sliver.mesh) { sliver.mesh.geometry.dispose(); sliver.mesh.geometry = geo; }
+  else {
+    const m = glassMaterial({ withGlow: false, irid: .35 });
+    sliver.mesh = new T.Mesh(geo, m); sliver.group.add(sliver.mesh);
+  }
+  sliver.group.position.set(c.x - W / 2, H / 2 - c.y, 0);
+  const bb = bbox(pts); sliver.box = { x: bb.x0 - 6, y: bb.y0 - 6, w: bb.x1 - bb.x0 + 12, h: bb.y1 - bb.y0 + 12, cx: c.x, cy: c.y };
+  Object.assign(backBtn.style, { left: sliver.box.x + 'px', top: sliver.box.y + 'px', width: sliver.box.w + 'px', height: sliver.box.h + 'px' });
+  const defs = document.getElementById('defs');
+  defs.style.top = (small ? Math.max(.2 * H, 130) : .359 * H - 20) + 'px';
+}
+backBtn.addEventListener('pointerenter', () => sliver.hover = true);
+backBtn.addEventListener('pointerleave', () => sliver.hover = false);
+backBtn.addEventListener('focus', () => sliver.hover = true);
+backBtn.addEventListener('blur', () => sliver.hover = false);
+backBtn.addEventListener('click', () => restore());
+
+/* ============================== state machine: page -> shatter -> definitions -> restore ============================== */
+let mode = 'in', modeT = 0, time = 0;     // 'in' = initial fly-in; 'page' = at rest; 'out'; 'defs'; 'back'
+const defsEl = document.getElementById('defs');
+const DUR = .72;
+function assignFlights() {
+  const cxp = 0, cyp = panelCY;
+  pieces.forEach((p, i) => {
+    const dx = p.cx - cxp, dy = p.cy - cyp, len = Math.hypot(dx, dy) || 1;
+    p.fl.dir.set(dx / len + rand(-.25, .25), dy / len + rand(-.25, .25)).normalize();
+    p.fl.dist = W * rand(.45, .8);
+    p.fl.g = H * rand(.7, 1.1);
+    p.fl.z = rand(420, 800) * SG;
+    p.fl.axis.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize();
+    p.fl.turn = rand(2, 3.6) * (Math.random() < .5 ? -1 : 1);
+    p.fl.delay = i === 0 ? 0 : .05 + (i - 1) * .035 + rand(0, .03);
+  });
+}
+function setLayersOn(on) { navLayer.classList.toggle('on', on); panelLayer.classList.toggle('on', on); }
+function shatter() {
+  if (mode !== 'page') return;
+  assignFlights(); mode = 'out'; modeT = 0; setLayersOn(false); setHover(null); backBtn.classList.add('wait');
+  sliver.group.visible = true; sliver.target = 0;
+  defsEl.classList.remove('hide'); defsEl.classList.add('show');
+  setTimeout(() => { if (mode === 'out' || mode === 'defs') { sliver.target = 1; backBtn.classList.add('on'); } }, 300);
+  setTimeout(() => backBtn.focus({ preventScroll: true }), 760);
+}
+function restore() {
+  if (mode !== 'defs') return;
+  mode = 'back'; modeT = 0; sliver.target = 0; backBtn.classList.remove('on');
+  defsEl.classList.remove('show'); defsEl.classList.add('hide');
+  pieces.forEach(p => p.visible = true);
+}
+addEventListener('keydown', e => { if (e.key === 'Escape' && mode === 'defs') restore(); });
+
+/* ============================== pointer, hover, springs ============================== */
+const ptr = { cx: 0, cy: 0, nx: 0, ny: 0, inside: false, ax: 0, ay: 0 };   // ax, ay: smoothed tilt input
+addEventListener('pointermove', e => { ptr.cx = e.clientX; ptr.cy = e.clientY; ptr.nx = e.clientX / W * 2 - 1; ptr.ny = e.clientY / H * 2 - 1; ptr.inside = true; });
+addEventListener('pointerdown', e => { ptr.cx = e.clientX; ptr.cy = e.clientY; ptr.nx = e.clientX / W * 2 - 1; ptr.ny = e.clientY / H * 2 - 1; ptr.inside = true; });
+root.addEventListener('mouseleave', () => ptr.inside = false);
+addEventListener('blur', () => ptr.inside = false);
+addEventListener('pointerup', e => { if (e.pointerType === 'touch') ptr.inside = false; });
+
+const raycaster = new T.Raycaster(), ndc = new T.Vector2(), plane = new T.Plane(new T.Vector3(0, 0, 1), 0), hit3 = new T.Vector3();
+let hovered = null;
+function springStep(s, target, dt) {
+  const k = 170, c = 19, n = Math.max(1, Math.ceil(dt / (1 / 120))), h = dt / n;
+  for (let i = 0; i < n; i++) { s.v += (k * (target - s.x) - c * s.v) * h; s.x += s.v * h; }
+}
+const qA = new T.Quaternion(), qB = new T.Quaternion(), eul = new T.Euler();
+
+/* ============================== main loop ============================== */
+let last = performance.now(), geoAcc = 0, glowAmt = 0, tiltX = 0, tiltY = 0, started = false;
+const glowWorld = new T.Vector3(), glowTarget = new T.Vector3();
+
+function updateTransforms(dt) {
+  const atRest = mode === 'page';
+  pieces.forEach((p, i) => {
+    const tLift = atRest && p === hovered ? (p.isNav ? 32 : 50) * SG : 0;
+    springStep(p.lift, tLift, dt);
+    let tx = 0, ty = 0;
+    if (atRest && p === hovered) { tx = -clamp(p.lastLocal.y / p.half.h, -1, 1) * .24; ty = clamp(p.lastLocal.x / p.half.w, -1, 1) * .24; }
+    springStep(p.rx, tx, dt); springStep(p.ry, ty, dt);
+    const maxLift = (p.isNav ? 32 : 50) * SG;
+    p.hover = clamp(p.lift.x / maxLift, 0, 1);
+    p.mat.iridescence = lerp(pal().irid, 1, p.hover);
+    p.mat.envMapIntensity = lerp(pal().envMat, pal().envMat * 1.9, p.hover);
+    // flight
+    let fp = 0;
+    if (mode === 'out') fp = easeIn3(clamp((modeT - p.fl.delay) / DUR, 0, 1));
+    else if (mode === 'defs') fp = 1;
+    else if (mode === 'back') { const d = (p.isNav ? 0 : .03 * i); fp = 1 - easeOutBack(clamp((modeT - d) / DUR, 0, 1)); }
+    else if (mode === 'in') { const d = p.isNav ? 0 : .05 + .04 * i; fp = 1 - easeOutBack(clamp((modeT - d) / DUR, 0, 1)); }
+    p.p = fp;
+    p.group.visible = !(fp >= 1 && (mode === 'defs'));
+    p.group.position.set(p.cx + p.fl.dir.x * p.fl.dist * fp, p.cy + p.fl.dir.y * p.fl.dist * fp * .6 - p.fl.g * fp * fp, p.lift.x + p.fl.z * fp);
+    eul.set(p.rx.x, p.ry.x, 0, 'XYZ'); qA.setFromEuler(eul);
+    qB.setFromAxisAngle(p.fl.axis, p.fl.turn * fp);
+    p.group.quaternion.copy(qB.multiply(qA));
+  });
+}
+
+function tick(now) {
+  const real = (now - last) / 1000, dt = Math.min(.05, real); last = now;
+  time += dt; modeT += Math.min(real, .25);    // physics uses a clamped step; the shatter timeline follows wall-clock time
+  // mode transitions
+  if (mode === 'in' && modeT > DUR + .4) { mode = 'page'; setLayersOn(true); }
+  if (mode === 'out' && modeT > DUR + .28) { mode = 'defs'; backBtn.classList.remove('wait'); }
+  if (mode === 'back' && modeT > DUR + .3) { mode = 'page'; setLayersOn(true); sliver.group.visible = false; linkBtn && linkBtn.focus({ preventScroll: true }); }
+
+  // global tilt (smoothed, tau 0.3 s) toward the pointer, or back to rest
+  const k = 1 - Math.exp(-dt / .3), tin = ptr.inside && mode === 'page';
+  ptr.ax += ((tin ? ptr.nx : 0) - ptr.ax) * k; ptr.ay += ((tin ? ptr.ny : 0) - ptr.ay) * k;
+  block.rotation.y = T.MathUtils.degToRad(ptr.ax * 7 - 1.2);
+  block.rotation.x = T.MathUtils.degToRad(ptr.ay * 5.5 - .8);
+  block.updateMatrixWorld(true);
+
+  // cursor push on the cut pattern (panel-normalised pointer)
+  const pL = W / 2 - pw / 2, pT = H / 2 - bh / 2 + navH + gap * Math.max(SG, .6);
+  let mx = (ptr.cx - pL) / pw, my = (ptr.cy - pT) / ph; if (portrait) [mx, my] = [my, mx];
+  mp.x = lerp(mp.x, mx, 1 - Math.exp(-dt / .12)); mp.y = lerp(mp.y, my, 1 - Math.exp(-dt / .12));
+  mp.amt += ((ptr.inside && mode === 'page' ? 1 : 0) - mp.amt) * (1 - Math.exp(-dt / .25));
+
+  geoAcc += dt;
+  if (geoAcc >= 1 / 45 && mode !== 'defs') { geoAcc = 0; rebuildCells(time, false); }
+
+  // hover raycast
+  hovered = null;
+  ndc.set(ptr.nx, -ptr.ny); raycaster.setFromCamera(ndc, camera);
+  if (mode === 'page' && ptr.inside) {
+    const hits = raycaster.intersectObjects(pieces.map(p => p.glass), false);
+    if (hits.length) {
+      const h0 = hits[0]; hovered = h0.object.userData.piece;
+      const lp = h0.object.worldToLocal(h0.point.clone()); hovered.lastLocal.x = lp.x; hovered.lastLocal.y = lp.y;
+    }
+  }
+
+  // cursor glow (world point on the page plane, converted to view space)
+  raycaster.ray.intersectPlane(plane, hit3) || hit3.set(0, 0, 0);
+  glowTarget.copy(hit3);
+  glowWorld.lerp(glowTarget, 1 - Math.exp(-dt / .08));
+  glow.view.value.copy(glowWorld).applyMatrix4(camera.matrixWorldInverse);
+  glowAmt += ((ptr.inside && mode === 'page' ? 1 : 0) - glowAmt) * (1 - Math.exp(-dt / .25));
+  glow.amt.value = glowAmt;
+
+  updateTransforms(dt);
+
+  // back sliver
+  sliver.scale += (sliver.target - sliver.scale) * (1 - Math.exp(-dt / .09));
+  if (sliver.scale < .004 && sliver.target === 0 && mode === 'page') sliver.group.visible = false;
+  const s = clamp(sliver.scale, 0, 1.04); sliver.group.scale.setScalar(Math.max(s, .0001));
+  const wob = Math.sin(time * 6.28) * .035, wob2 = Math.sin(time * 5.4 + 1.3) * .03;
+  let hx = 0, hy = 0;
+  if (sliver.hover && sliver.box) { hx = -clamp((ptr.cy - sliver.box.cy) / (sliver.box.h / 2), -1, 1) * .14; hy = clamp((ptr.cx - sliver.box.cx) / (sliver.box.w / 2), -1, 1) * .14; }
+  springStep(sliver.rx, hx, dt); springStep(sliver.ry, hy, dt);
+  sliver.group.rotation.set(-.08 + wob2 + sliver.rx.x, -.16 + wob + sliver.ry.x, 0);
+  sliver.group.updateMatrixWorld(true);
+
+  // text layers follow the tilted slab
+  if (navLayer.classList.contains('on')) {
+    const z = (13 * SG) / 2 + 2.6 * SG + .6;
+    mapLayer(panelLayer, pw, ph, 0, panelCY, z); mapLayer(navLayer, bw, navH, 0, navCY, z);
+  }
+  renderer.render(scene, camera);
+  if (!started) { started = true; window.__facetStarted = true; clearTimeout(window.__facetFallbackTimer); }
+  requestAnimationFrame(tick);
+}
+
+/* ============================== resize, theme, start ============================== */
+function applyTheme() {
+  const p = pal();
+  renderer.setClearColor(p.bg, 1); scene.environmentIntensity = p.envScene; keyLight.intensity = p.key;
+  pieces.forEach(pc => { pc.mat.color.setHex(p.glass); pc.mat.roughness = p.rough; });
+  if (sliver.mesh) { sliver.mesh.material.color.setHex(p.glass); sliver.mesh.material.roughness = p.rough; }
+  if (pageTex) redrawTextures();
+  const b = document.getElementById('theme'), lab = document.getElementById('themeLabel');
+  lab.textContent = themeName === 'light' ? 'Dark' : 'Light';
+  b.setAttribute('aria-label', themeName === 'light' ? 'Switch to dark theme' : 'Switch to light theme');
+}
+function onResize() {
+  W = innerWidth; H = innerHeight; dpr = Math.min(devicePixelRatio || 1, 2);
+  renderer.setPixelRatio(dpr); renderer.setSize(W, H, false);
+  camera.aspect = W / H; camera.position.z = (H / 2) / Math.tan(T.MathUtils.degToRad(15)); camera.near = 40; camera.far = 12000; camera.updateProjectionMatrix();
+  camera.updateMatrixWorld(true);
+  fullRebuild(); applyTheme();
+  if (mode === 'defs') pieces.forEach(p => p.group.visible = false);
+}
+let rzT = 0;
+addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(onResize, 120); });
+window.addEventListener('facet-theme', e => { themeName = e.detail === 'light' ? 'light' : 'dark'; applyTheme(); });
+document.getElementById('theme').addEventListener('click', () => window.__facetTheme(themeName === 'light' ? 'dark' : 'light', true));
+
+async function start() {
+  try { await Promise.all([document.fonts.load(`500 40px Inter`), document.fonts.load(`400 16px Inter`), document.fonts.load(`600 16px Inter`)]); } catch (e) { /* system font fallback */ }
+  await document.fonts.ready;
+  onResize();
+  assignFlights(); mode = 'in'; modeT = 0;
+  last = performance.now(); requestAnimationFrame(tick);
+}
+if (!root.classList.contains('no-gl')) {
+  start().catch(err => { console.error('Facet start failed, using the static page', err); root.classList.add('no-gl'); });
+}
+window.__facet = { get mode() { return mode; }, shatter, restore, pieces, get theme() { return themeName; } };
+</script>
+</body>
+</html>

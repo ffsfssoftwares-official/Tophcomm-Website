@@ -1,0 +1,283 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  /* Facet theme. Dark smoked glass is the default; light is the optional alternate.
+     A [data-theme="dark"] element inside a light page (the home hero) re-scopes the tokens. */
+  :root,
+  [data-theme="dark"] {
+    --background: 240 22% 2.5%;
+    --foreground: 240 6% 87%;
+    --primary: 251 100% 84%;
+    --primary-foreground: 240 22% 6%;
+    --secondary: 240 8% 10%;
+    --secondary-foreground: 240 6% 87%;
+    --muted: 240 8% 9%;
+    --muted-foreground: 240 4% 63%;
+    --accent: 251 100% 84%;
+    --accent-foreground: 240 22% 6%;
+    --destructive: 0 84% 62%;
+    --border: 240 6% 17%;
+    --input: 240 6% 20%;
+    --ring: 251 100% 84%;
+    --radius: 0.5rem;
+    --nav-button: 240 8% 13%;
+    --hero-bg: 240 18% 4%;
+    --brand-blue: 205 85% 45%;
+    --brand-orange: 28 90% 55%;
+    --ok: 148 66% 53%;
+    --ok-foreground: 150 80% 5%;
+    --blue-text: 205 90% 68%;
+    --orange-text: 28 95% 66%;
+    --glass-top: 0 0% 100% / 0.05;
+    --glass-bottom: 0 0% 100% / 0.012;
+    --glass-rim: 0 0% 100% / 0.07;
+    --grid-line: 0 0% 100% / 0.035;
+    --scroll: 240 5% 26%;
+    --scrim: 240 22% 1% / 0.72;
+    color-scheme: dark;
+  }
+
+  [data-theme="light"] {
+    --background: 231 17% 91%;
+    --foreground: 240 12% 9%;
+    --primary: 250 66% 52%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 231 15% 85%;
+    --secondary-foreground: 240 12% 9%;
+    --muted: 231 15% 86%;
+    --muted-foreground: 240 6% 34%;
+    --accent: 250 66% 52%;
+    --accent-foreground: 0 0% 100%;
+    --destructive: 0 72% 42%;
+    --border: 240 10% 76%;
+    --input: 240 10% 72%;
+    --ring: 250 66% 52%;
+    --nav-button: 231 14% 84%;
+    --hero-bg: 231 20% 94%;
+    --brand-blue: 205 85% 38%;
+    --brand-orange: 24 90% 45%;
+    --ok: 150 70% 34%;
+    --ok-foreground: 0 0% 100%;
+    --blue-text: 205 85% 30%;
+    --orange-text: 22 90% 31%;
+    --glass-top: 0 0% 100% / 0.75;
+    --glass-bottom: 0 0% 100% / 0.4;
+    --glass-rim: 240 20% 20% / 0.08;
+    --grid-line: 240 20% 20% / 0.06;
+    --scroll: 240 8% 66%;
+    --scrim: 231 17% 20% / 0.55;
+    color-scheme: light;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background: hsl(var(--primary) / 0.35);
+    color: hsl(var(--foreground));
+  }
+
+  :focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 3px;
+    border-radius: 4px;
+  }
+
+  /* Slim scrollbars */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--scroll)) transparent;
+  }
+}
+
+@layer components {
+  .container-x {
+    @apply mx-auto w-full max-w-7xl px-6 md:px-10 lg:px-16;
+  }
+
+  .eyebrow {
+    @apply text-xs font-medium uppercase tracking-[0.22em] text-primary;
+  }
+
+  .section-pad {
+    @apply py-20 md:py-28;
+  }
+
+  .h-display {
+    @apply font-bold leading-[1.05] tracking-[-0.04em] text-foreground;
+  }
+
+  .glass-card {
+    @apply rounded-xl border border-border backdrop-blur-sm transition-[border-color,box-shadow] duration-300;
+    background: linear-gradient(to bottom, hsl(var(--glass-top)), hsl(var(--glass-bottom)));
+    box-shadow: 0 1px 0 0 hsl(var(--glass-rim)) inset, 0 14px 40px -26px hsl(240 30% 2% / 0.55);
+  }
+
+  /* Facet glass: pointer light + rim on hover (the light only follows fine pointers; see src/lib/glow.ts) */
+  .glass-card {
+    position: relative;
+    isolation: isolate;
+  }
+  .glass-card::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.35s ease;
+    background: radial-gradient(320px circle at var(--mx, 50%) var(--my, 0%), hsl(var(--primary) / 0.16), transparent 65%);
+  }
+  .glass-card:hover {
+    border-color: hsl(var(--primary) / 0.38);
+  }
+  .glass-card:hover::before {
+    opacity: 1;
+  }
+  a.glass-card,
+  button.glass-card {
+    transition: transform 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
+  }
+  a.glass-card:hover,
+  button.glass-card:hover {
+    transform: translateY(-2px);
+  }
+
+  .grid-bg {
+    background-image:
+      linear-gradient(to right, hsl(var(--grid-line)) 1px, transparent 1px),
+      linear-gradient(to bottom, hsl(var(--grid-line)) 1px, transparent 1px);
+    background-size: 56px 56px;
+    mask-image: radial-gradient(ellipse at center, black 30%, transparent 75%);
+    -webkit-mask-image: radial-gradient(ellipse at center, black 30%, transparent 75%);
+  }
+
+  .text-gradient-brand {
+    background: linear-gradient(100deg, hsl(var(--brand-blue)), hsl(var(--primary)) 55%, hsl(var(--brand-orange)));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  .skip-link {
+    @apply absolute left-4 top-4 z-[100] -translate-y-24 rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-transform focus:translate-y-0;
+  }
+
+  .shimmer {
+    position: relative;
+    overflow: hidden;
+    @apply bg-muted;
+  }
+  .shimmer::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background: linear-gradient(90deg, transparent, hsl(var(--glass-top)), transparent);
+    animation: shimmer 1.6s infinite;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Long-form content (insights, legal pages) */
+@layer components {
+  .prose-site {
+    @apply text-base font-light leading-[1.8] text-foreground/85;
+  }
+  .prose-site .lead {
+    @apply mb-10 text-xl font-light leading-relaxed text-foreground;
+  }
+  .prose-site h2 {
+    @apply mb-3 mt-12 text-2xl font-semibold tracking-tight text-foreground;
+  }
+  .prose-site h3 {
+    @apply mb-2 mt-8 text-lg font-semibold text-foreground;
+  }
+  .prose-site p {
+    @apply mb-5;
+  }
+  .prose-site ul {
+    @apply mb-6 list-disc space-y-2 pl-6 marker:text-primary;
+  }
+  .prose-site ol {
+    @apply mb-6 list-decimal space-y-2 pl-6 marker:text-primary;
+  }
+  .prose-site strong {
+    @apply font-semibold text-foreground;
+  }
+  .prose-site a {
+    @apply text-primary underline underline-offset-4 hover:brightness-125;
+  }
+  .prose-site code {
+    @apply rounded bg-muted px-1.5 py-0.5 text-sm text-foreground;
+  }
+}
+
+/* Forced colours (Windows High Contrast): keep surfaces and gradient text legible */
+@media (forced-colors: active) {
+  .glass-card {
+    border: 1px solid CanvasText;
+    background: Canvas;
+  }
+  .glass-card::before {
+    display: none;
+  }
+  .text-gradient-brand {
+    background: none;
+    color: CanvasText;
+    -webkit-text-fill-color: currentColor;
+  }
+}
+
+/* Print: plain, ink-friendly pages */
+@media print {
+  nav[aria-label="Primary"],
+  .skip-link,
+  [role="dialog"],
+  footer form {
+    display: none !important;
+  }
+  html,
+  body,
+  .bg-hero-bg,
+  .bg-background {
+    background: #fff !important;
+    color: #000 !important;
+  }
+  .glass-card {
+    box-shadow: none !important;
+    background: none !important;
+    border-color: #999 !important;
+  }
+  a[href^="http"]::after {
+    content: " (" attr(href) ")";
+    font-size: 0.8em;
+    word-break: break-all;
+  }
+}

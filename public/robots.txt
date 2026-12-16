@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /downloads/tmp/
+
+Sitemap: https://tophcomm.systems/sitemap.xml
