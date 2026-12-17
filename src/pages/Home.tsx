@@ -6,6 +6,7 @@ import { ServicesGrid } from "@/components/sections/ServicesGrid";
 import { ProductDiscovery } from "@/components/sections/ProductDiscovery";
 import { FlagshipSpotlight } from "@/components/sections/FlagshipSpotlight";
 import { ProcessTimeline } from "@/components/sections/ProcessTimeline";
+import { Partners } from "@/components/sections/Partners";
 import { OptionalProof } from "@/components/sections/OptionalProof";
 import { CredentialsBand } from "@/components/sections/CredentialsBand";
 import { InsightsPreview } from "@/components/sections/InsightsPreview";
@@ -22,6 +23,7 @@ export default function Home() {
       <FlagshipSpotlight />
       <ProcessTimeline />
       <OptionalProof />
+      <Partners />
       <CredentialsBand />
       <InsightsPreview />
       <CtaBand />

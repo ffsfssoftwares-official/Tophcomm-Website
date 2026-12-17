@@ -8,10 +8,34 @@
 export const SPLINE_SCENE_URL =
   "https://prod.spline.design/Slk6b8kz3LRlKiyk/scene.splinecode";
 
-export const SITE = {
+export interface SiteInfo {
+  name: string;
+  division: string;
+  legalCredit: string;
+  /** Registered company name, edited in the console. */
+  legalName: string;
+  phone: string;
+  address: string;
+  registration: string;
+  domain: string;
+  url: string;
+  tagline: string;
+  description: string;
+  emails: { hello: string; sales: string; support: string; security: string; privacy: string };
+  country: string;
+  year: number;
+  socials: { label: string; href: string }[];
+}
+
+/** Defaults. The console can override contact, legal and social values at runtime (see lib/site-config.ts). */
+export const SITE_DEFAULTS: SiteInfo = {
   name: "Tophcomm Systems",
   division: "FS Softwares",
   legalCredit: "FS Softwares",
+  legalName: "Tophcomm Systems Inc.",
+  phone: "",
+  address: "",
+  registration: "",
   domain: "tophcomm.systems",
   url: "https://tophcomm.systems",
   tagline: "Integrated Innovation. Smart Solutions.",
@@ -22,12 +46,19 @@ export const SITE = {
     sales: "sales@tophcomm.systems",
     support: "support@tophcomm.systems",
     security: "security@tophcomm.systems",
+    privacy: "privacy@tophcomm.systems",
   },
   country: "Philippines",
   year: 2026,
-  // Add verified social profile URLs here when available. Empty array hides the footer social row.
-  socials: [] as { label: string; href: string }[],
-} as const;
+  socials: [
+    { label: "LinkedIn", href: "https://www.linkedin.com/company/tophcommsystems" },
+    { label: "Facebook", href: "https://www.facebook.com/tophcommsystems" },
+    { label: "YouTube", href: "https://www.youtube.com/tophcommsystems" },
+  ],
+};
+
+/** Live site values. Mutated in place by applyConfig() so every component reads the console's settings. */
+export const SITE: SiteInfo = structuredClone(SITE_DEFAULTS);
 
 export const NAV_LINKS = [
   { label: "Services", to: "/services" },
@@ -81,13 +112,17 @@ export const CONTENT_FLAGS = {
   showCaseStudies: false,
 } as const;
 
-export const ENV = {
+const BUILD_ENV = {
   turnstileSiteKey: (import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined) ?? "",
   formsEndpoint:
     (import.meta.env.VITE_FORMS_ENDPOINT as string | undefined) || "https://forms.tophcomm.systems",
   analyticsToken: (import.meta.env.VITE_CF_ANALYTICS_TOKEN as string | undefined) ?? "",
   calLink: (import.meta.env.VITE_CAL_LINK as string | undefined) || "tophcomm/discovery-call",
+  ga4Id: (import.meta.env.VITE_GA4_ID as string | undefined) ?? "",
 };
+/** Build-time defaults. The console's integrations settings win when set. */
+export const ENV_DEFAULTS = BUILD_ENV;
+export const ENV = { ...BUILD_ENV };
 
 // Cloudflare's published always-pass Turnstile test key, used only when no site key is configured.
 export const TURNSTILE_TEST_KEY = "1x00000000000000000000AA";

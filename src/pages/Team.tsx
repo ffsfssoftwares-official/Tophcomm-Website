@@ -44,18 +44,31 @@ export default function Team() {
               <Reveal as="li" key={m.slug}>
                 <article className="glass-card flex h-full flex-col gap-6 p-8">
                   <div className="flex items-center gap-5">
-                    <span
-                      aria-hidden="true"
-                      className="flex h-20 w-20 shrink-0 items-center justify-center rounded-full border border-primary/40 bg-gradient-to-br from-primary/20 to-brand-blue/20 text-2xl font-bold tracking-tight text-foreground"
-                    >
-                      {m.initials}
-                    </span>
+                    {m.photo ? (
+                      <img
+                        src={m.photo}
+                        alt={`Photo of ${m.name}`}
+                        width={80}
+                        height={80}
+                        loading="lazy"
+                        decoding="async"
+                        className="h-20 w-20 shrink-0 rounded-full border border-primary/40 object-cover"
+                      />
+                    ) : (
+                      <span
+                        aria-hidden="true"
+                        className="flex h-20 w-20 shrink-0 items-center justify-center rounded-full border border-primary/40 bg-gradient-to-br from-primary/20 to-brand-blue/20 text-2xl font-bold tracking-tight text-foreground"
+                      >
+                        {m.initials}
+                      </span>
+                    )}
                     <div>
                       <h2 className="text-xl font-semibold text-foreground">{m.name}</h2>
                       <p className="text-sm font-light text-muted-foreground">{m.role}</p>
                     </div>
                   </div>
                   <p className="text-sm font-light leading-relaxed text-foreground/85">{m.bio}</p>
+                  {m.credentials.length > 0 && (
                   <div>
                     <h3 className="mb-3 text-xs font-medium uppercase tracking-[0.22em] text-muted-foreground">Credentials</h3>
                     <ul className="flex flex-wrap gap-2">
@@ -66,6 +79,8 @@ export default function Team() {
                       ))}
                     </ul>
                   </div>
+                  )}
+                  {m.focus.length > 0 && (
                   <div>
                     <h3 className="mb-3 text-xs font-medium uppercase tracking-[0.22em] text-muted-foreground">Focus areas</h3>
                     <ul className="flex flex-wrap gap-2">
@@ -76,6 +91,7 @@ export default function Team() {
                       ))}
                     </ul>
                   </div>
+                  )}
                 </article>
               </Reveal>
             ))}

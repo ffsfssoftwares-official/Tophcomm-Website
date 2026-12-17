@@ -11,7 +11,7 @@ export default function Cookies() {
     >
       <h2>Summary</h2>
       <p>
-        This site does not set advertising, profiling or cross-site tracking cookies, so no cookie consent banner is required. We use the minimum storage needed to make the site work.
+        This site does not set advertising, profiling or cross-site tracking cookies, so no consent banner is needed for the essentials. The one optional exception is analytics, described below. We use the minimum storage needed to make the site work.
       </p>
 
       <h2>What may be stored in your browser</h2>
@@ -32,7 +32,10 @@ export default function Cookies() {
 
       <h2>Analytics</h2>
       <p>
-        We use Cloudflare Web Analytics, which is cookie-less and does not track individuals across sites. See our <Link to="/privacy">privacy policy</Link> for details.
+        We use Cloudflare Web Analytics, which is cookie-less and does not track individuals across sites.
+      </p>
+      <p>
+        If Google Analytics is switched on for this site, it loads <strong>only after you choose &quot;Allow analytics&quot;</strong> and sets analytics cookies for counting visits. It is never loaded if your browser sends a Global Privacy Control or Do Not Track signal. You can change your choice at any time with &quot;Analytics settings&quot; in the footer. See our <Link to="/privacy">privacy policy</Link> for details.
       </p>
 
       <h2>Your choices</h2>

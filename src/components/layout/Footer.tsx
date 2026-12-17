@@ -1,3 +1,4 @@
+import { analyticsOptional } from "@/lib/analytics";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { FOOTER_GROUPS, SITE } from "@/config";
@@ -92,7 +93,7 @@ export function Footer() {
         </div>
 
         <div className="mt-14 flex flex-col gap-4 border-t border-border pt-6 text-xs font-light text-muted-foreground md:flex-row md:items-center md:justify-between">
-          <p>© {SITE.year} {SITE.legalCredit}. All rights reserved.</p>
+          <p>© {SITE.year} {SITE.legalName}. Products by {SITE.legalCredit}. All rights reserved.</p>
           <ul className="flex flex-wrap items-center gap-x-5 gap-y-2">
             {lab && (
               <li>
@@ -116,6 +117,13 @@ export function Footer() {
                 Report a vulnerability
               </Link>
             </li>
+            {analyticsOptional() && (
+              <li>
+                <button type="button" onClick={() => window.dispatchEvent(new Event("tophcomm-open-consent"))} className="transition-colors hover:text-foreground">
+                  Analytics settings
+                </button>
+              </li>
+            )}
             {SITE.socials.map((s) => (
               <li key={s.href}>
                 <a href={s.href} target="_blank" rel="noopener noreferrer" className="transition-colors hover:text-foreground">

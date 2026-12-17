@@ -1,4 +1,4 @@
-import { lazy } from "react";
+import { lazy, Suspense } from "react";
 import { Route, Routes } from "react-router-dom";
 import { Layout } from "@/components/layout/Layout";
 import Home from "@/pages/Home";
@@ -24,10 +24,12 @@ const Terms = lazy(() => import("@/pages/Terms"));
 const Cookies = lazy(() => import("@/pages/Cookies"));
 const DesignLab = lazy(() => import("@/pages/DesignLab"));
 const NotFound = lazy(() => import("@/pages/NotFound"));
+const Console = lazy(() => import("@/console/Console"));
 
 export default function App() {
   return (
     <Routes>
+      <Route path="console" element={<Suspense fallback={null}><Console /></Suspense>} />
       <Route element={<Layout />}>
         <Route index element={<Home />} />
         <Route path="services" element={<Services />} />

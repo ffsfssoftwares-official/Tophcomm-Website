@@ -27,7 +27,8 @@ const PAGES: SearchItem[] = [
   { id: "p-terms", kind: "Page", title: "Terms of use", description: "Terms for using this website", keywords: "terms legal conditions", to: "/terms" },
 ];
 
-export const SEARCH_ITEMS: SearchItem[] = [
+function buildItems(): SearchItem[] {
+  return [
   ...SERVICES.map<SearchItem>((s) => ({
     id: `s-${s.slug}`,
     kind: "Service",
@@ -69,18 +70,30 @@ export const SEARCH_ITEMS: SearchItem[] = [
     to: `/projects/${p.slug}`,
   })),
   ...PAGES,
-];
+  ];
+}
 
-const fuse = new Fuse(SEARCH_ITEMS, {
-  keys: [
-    { name: "title", weight: 0.5 },
-    { name: "description", weight: 0.25 },
-    { name: "keywords", weight: 0.25 },
-  ],
-  threshold: 0.35,
-  ignoreLocation: true,
-  minMatchCharLength: 2,
-});
+export let SEARCH_ITEMS: SearchItem[] = buildItems();
+
+function buildFuse(items: SearchItem[]) {
+  return new Fuse(items, {
+    keys: [
+      { name: "title", weight: 0.5 },
+      { name: "description", weight: 0.25 },
+      { name: "keywords", weight: 0.25 },
+    ],
+    threshold: 0.35,
+    ignoreLocation: true,
+    minMatchCharLength: 2,
+  });
+}
+let fuse = buildFuse(SEARCH_ITEMS);
+
+/** Rebuild the index after the console changes what is visible. */
+export function rebuildSearchIndex(): void {
+  SEARCH_ITEMS = buildItems();
+  fuse = buildFuse(SEARCH_ITEMS);
+}
 
 export function searchSite(query: string, limit = 12): SearchItem[] {
   const q = query.trim();

@@ -12,8 +12,8 @@ export default function Privacy() {
     >
       <h2>1. Who we are</h2>
       <p>
-        This website is operated by {SITE.name}, with FS Softwares as its products division (together, &ldquo;we&rdquo;). We are based in the {SITE.country}. You can reach us about privacy at{" "}
-        <a href={`mailto:${SITE.emails.hello}`}>{SITE.emails.hello}</a>.
+        This website is operated by {SITE.legalName} (trading as {SITE.name}), with FS Softwares as its products division (together, &ldquo;we&rdquo;). We are based in the {SITE.country}. You can reach us about privacy at{" "}
+        <a href={`mailto:${SITE.emails.privacy}`}>{SITE.emails.privacy}</a>.
       </p>
 
       <h2>2. What we collect</h2>
@@ -26,6 +26,9 @@ export default function Privacy() {
         </li>
         <li>
           <strong>Aggregate analytics</strong> from Cloudflare Web Analytics, which is cookie-less and does not track you across sites.
+        </li>
+        <li>
+          <strong>Optional visit analytics</strong> from Google Analytics, only if it is switched on for this site and you choose &ldquo;Allow analytics&rdquo;. It is never loaded if your browser sends Global Privacy Control or Do Not Track, and you can withdraw consent any time with &ldquo;Analytics settings&rdquo; in the footer.
         </li>
       </ul>
       <p>We do not use advertising cookies and we do not sell personal data.</p>

@@ -9,6 +9,8 @@ export interface TeamMember {
   credentials: readonly string[];
   bio: string;
   focus: string[];
+  /** Photo URL, set from the console media library. */
+  photo?: string;
 }
 
 export const TEAM: TeamMember[] = [

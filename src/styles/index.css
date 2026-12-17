@@ -426,3 +426,20 @@
     word-break: break-all;
   }
 }
+
+/* Console display options (Design studio). "concept" leaves each design's own corner radius untouched. */
+html[data-radius="sharp"][data-design] {
+  --radius: 0.125rem;
+}
+html[data-radius="soft"][data-design] {
+  --radius: 0.875rem;
+}
+html[data-radius="sharp"] .glass-card {
+  border-radius: 0.25rem;
+}
+html[data-radius="soft"] .glass-card {
+  border-radius: 1.25rem;
+}
+html[data-glow="off"] .glass-card::before {
+  display: none;
+}

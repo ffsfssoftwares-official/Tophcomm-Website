@@ -28,7 +28,7 @@ Cloudflare dashboard → your zone `tophcomm.systems` → **Rules → Transform 
 ### Content-Security-Policy
 
 ```
-default-src 'self'; script-src 'self' 'sha256-DEbX8Y8YpB3R/G3+eiPRUfIbjv55ltg3fvLuGZbfack=' 'wasm-unsafe-eval' https://challenges.cloudflare.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https:; connect-src 'self' https://*.spline.design https://forms.tophcomm.systems https://cloudflareinsights.com; frame-src https://challenges.cloudflare.com https://cal.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
+default-src 'self'; script-src 'self' 'sha256-OAZvx2gOhE6UCLwbMHh9LE8UiPjBCkq7BANXskDFfMo=' 'wasm-unsafe-eval' https://challenges.cloudflare.com https://static.cloudflareinsights.com https://www.googletagmanager.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https:; connect-src 'self' https://*.spline.design https://forms.tophcomm.systems https://cloudflareinsights.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com; frame-src https://challenges.cloudflare.com https://cal.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
 ```
 
 Why each exception exists:
@@ -70,4 +70,4 @@ Why each exception exists:
 
 ## Theme script hash
 
-The page has exactly one inline script (it applies the saved design and theme before first paint). It is allowed by hash, never by `'unsafe-inline'`. The hash above (`'sha256-DEbX8Y8YpB3R/G3+eiPRUfIbjv55ltg3fvLuGZbfack='`) must be in the `script-src` of the header-level CSP. If `src/lib/theme-init.js` changes, the hash changes: run `npm run build`, copy the value from `dist/csp-hash.txt` here and into the Cloudflare Transform Rule. `npm test` fails if this file does not contain the current hash.
+The page has exactly one inline script (it applies the saved design and theme before first paint). It is allowed by hash, never by `'unsafe-inline'`. The hash above (`'sha256-OAZvx2gOhE6UCLwbMHh9LE8UiPjBCkq7BANXskDFfMo='`) must be in the `script-src` of the header-level CSP. If `src/lib/theme-init.js` changes, the hash changes: run `npm run build`, copy the value from `dist/csp-hash.txt` here and into the Cloudflare Transform Rule. `npm test` fails if this file does not contain the current hash.

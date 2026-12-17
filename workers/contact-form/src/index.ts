@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { handleApi } from "./admin";
+import type { AccessEnv } from "./jwt";
 
 // Workers disallow eval; skip zod's JIT probe entirely.
 z.config({ jitless: true });
@@ -17,7 +19,7 @@ z.config({ jitless: true });
  *  8. Generic responses, no PII in logs
  */
 
-export interface Env {
+export interface Env extends AccessEnv {
   ALLOWED_ORIGINS: string;
   MAIL_FROM: string;
   MAIL_TO: string;
@@ -159,7 +161,7 @@ async function sendEmail(kind: string, data: Record<string, unknown>, env: Env):
     headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
     body: JSON.stringify({
       from: `Tophcomm Forms <${env.MAIL_FROM}>`,
-      to: [env.MAIL_TO],
+      to: env.MAIL_TO.split(",").map((a) => a.trim()).filter(Boolean),
       reply_to: mail.replyTo,
       subject: mail.subject,
       html: mail.html,
@@ -174,6 +176,10 @@ export default {
     const origin = request.headers.get("Origin");
     const url = new URL(request.url);
     const allowed = env.ALLOWED_ORIGINS.split(",").map((o) => o.trim());
+
+    // Console API (published config, images, Access-protected admin endpoints).
+    const api = await handleApi(request, env);
+    if (api) return api;
 
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: corsHeaders(origin, env) });

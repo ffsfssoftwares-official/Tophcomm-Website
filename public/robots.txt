@@ -1,5 +1,6 @@
 User-agent: *
 Allow: /
 Disallow: /downloads/tmp/
+Disallow: /console
 
 Sitemap: https://tophcomm.systems/sitemap.xml

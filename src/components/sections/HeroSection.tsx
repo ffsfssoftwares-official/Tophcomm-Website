@@ -2,6 +2,7 @@ import { Component, lazy, Suspense, useEffect, useRef, useState, type ReactNode 
 import { useNavigate } from "react-router-dom";
 import { SITE, SPLINE_SCENE_URL } from "@/config";
 import { useUI } from "@/context/UIContext";
+import { getConfig } from "@/lib/site-config";
 
 // Lazy-loaded so the 3D runtime never blocks first paint.
 const Spline = lazy(() => import("@splinetool/react-spline"));
@@ -53,6 +54,7 @@ function PosterBackground() {
 }
 
 export function HeroSection() {
+  const heroScene = getConfig().hero.splineUrl || SPLINE_SCENE_URL;
   const navigate = useNavigate();
   const { setBookingOpen } = useUI();
   const [render3D, setRender3D] = useState(false);
@@ -100,7 +102,7 @@ export function HeroSection() {
             <Suspense fallback={<div className="absolute inset-0 bg-transparent" />}>
               <div className="absolute inset-0">
                 <Spline
-                  scene={SPLINE_SCENE_URL}
+                  scene={heroScene}
                   className="h-full w-full"
                   onLoad={(app) => {
                     appRef.current = app as unknown as SplineApp;

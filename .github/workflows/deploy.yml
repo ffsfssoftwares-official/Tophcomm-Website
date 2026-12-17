@@ -47,8 +47,9 @@ jobs:
         env:
           VITE_TURNSTILE_SITE_KEY: ${{ vars.VITE_TURNSTILE_SITE_KEY }}
           VITE_CAL_LINK: ${{ vars.VITE_CAL_LINK }}
+          VITE_GA4_ID: ${{ vars.VITE_GA4_ID }}
           VITE_CF_ANALYTICS_TOKEN: ${{ vars.VITE_CF_ANALYTICS_TOKEN }}
-          VITE_SITE_LIVE: ${{ vars.VITE_SITE_LIVE }}
+          VITE_SITE_LIVE: ${{ vars.VITE_SITE_LIVE || 'true' }}
           VITE_DESIGN: ${{ vars.VITE_DESIGN }}
           VITE_DESIGN_LAB: ${{ vars.VITE_DESIGN_LAB }}
 
@@ -61,7 +62,8 @@ jobs:
           VITE_FORMS_ENDPOINT: ${{ vars.VITE_FORMS_ENDPOINT }}
           VITE_CF_ANALYTICS_TOKEN: ${{ vars.VITE_CF_ANALYTICS_TOKEN }}
           VITE_CAL_LINK: ${{ vars.VITE_CAL_LINK }}
-          VITE_SITE_LIVE: ${{ vars.VITE_SITE_LIVE }}
+          VITE_GA4_ID: ${{ vars.VITE_GA4_ID }}
+          VITE_SITE_LIVE: ${{ vars.VITE_SITE_LIVE || 'true' }}
           VITE_DESIGN: ${{ vars.VITE_DESIGN }}
           VITE_DESIGN_LAB: ${{ vars.VITE_DESIGN_LAB }}
 

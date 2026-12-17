@@ -1,0 +1,301 @@
+// Console and runtime-config suite. The Worker is replaced by an in-test fake that speaks the same API.
+const { chromium } = require("playwright");
+const fs = require("fs");
+const BASE = process.env.QA_BASE || "http://localhost:4173";
+const AXE = fs.readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
+const FORMS = "https://forms.tophcomm.systems";
+let pass = 0, fail = 0;
+const check = (name, ok, detail = "") => { console.log((ok ? "PASS  " : "FAIL  ") + name + (detail ? "  | " + detail : "")); ok ? pass++ : fail++; };
+const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
+const MEDIA_ID = "a1b2c3d4e5f6a1b2c3d4e5f6";
+const blank = () => ({ version: 0, updatedAt: "", design: { concept: "", defaultTheme: "dark", radius: "concept", glow: true }, hero: { splineUrl: "" }, company: { legalName: "", registration: "", phone: "", address: "" }, emails: { hello: "", sales: "", support: "", security: "", privacy: "" }, social: {}, integrations: { turnstileSiteKey: "", calLink: "", cfAnalyticsToken: "", ga4Id: "" }, partners: { mode: "tba", items: [] }, content: { hidden: [], overrides: {}, photos: {}, extraTeam: [] } });
+
+/** In-memory fake of the Worker API. mode: ok | signed-out | not-configured */
+function fakeWorker(ctx, init = {}) {
+  const st = { mode: "ok", published: init.published || blank(), draft: init.draft || init.published || blank(), history: init.history || [], media: init.media || [], calls: [], gtm: 0, ...init.extra };
+  ctx.route("**/*", async (route) => {
+    const req = route.request(), url = req.url();
+    if (url.includes("googletagmanager.com") || url.includes("google-analytics.com")) { st.gtm++; return route.fulfill({ status: 200, contentType: "application/javascript", body: "" }); }
+    if (url.includes("challenges.cloudflare.com")) return route.fulfill({ status: 200, contentType: "application/javascript", body: "window.turnstile={render:function(){return 'w'},reset:function(){},remove:function(){}};" });
+    if (!url.startsWith(FORMS)) return url.startsWith(BASE) || url.startsWith("data:") || url.startsWith("blob:") ? route.continue() : route.abort();
+    const origin = req.headers()["origin"] || BASE;
+    const cors = { "access-control-allow-origin": origin, "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type, x-console, x-file-name", "access-control-allow-methods": "GET, PUT, POST, DELETE, OPTIONS" };
+    const path = new URL(url).pathname, m = req.method();
+    if (m === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+    const json = (status, body) => route.fulfill({ status, contentType: "application/json", headers: cors, body: JSON.stringify(body) });
+    if (path === "/api/config") return json(200, st.published);
+    if (path.startsWith("/api/media/")) return route.fulfill({ status: 200, contentType: "image/png", headers: cors, body: PNG });
+    if (path.startsWith("/api/admin")) {
+      st.calls.push({ m, path, consoleHeader: req.headers()["x-console"], body: req.postData() && !String(req.headers()["content-type"]).startsWith("image") ? req.postData() : null });
+      if (st.mode === "not-configured") return json(503, { ok: false, error: "access_not_configured" });
+      if (st.mode === "signed-out") return json(401, { ok: false, error: "unauthorized" });
+      if (path === "/api/admin/state") return json(200, { ok: true, me: "ffs.fssoftwares@gmail.com", draft: st.draft, published: st.published, history: st.history, media: st.media });
+      if (path === "/api/admin/draft" && m === "PUT") { st.draft = JSON.parse(req.postData()); return json(200, { ok: true, draft: st.draft, issues: st.issues || [] }); }
+      if (path === "/api/admin/publish") { const v = (st.history[0]?.version || 0) + 1; st.published = { ...st.draft, version: v, updatedAt: new Date().toISOString() }; st.history.unshift({ version: v, at: st.published.updatedAt, by: "ffs.fssoftwares@gmail.com" }); return json(200, { ok: true, version: v }); }
+      if (path === "/api/admin/rollback") { const v = (st.history[0]?.version || 0) + 1; st.history.unshift({ version: v, at: new Date().toISOString(), by: "x" }); return json(200, { ok: true, version: v }); }
+      if (path === "/api/admin/media" && m === "POST") { const id = "b".repeat(24); st.media.unshift({ id, type: "image/png", size: PNG.length, name: "logo.png", at: "" }); return json(200, { ok: true, id }); }
+      return json(404, { ok: false });
+    }
+    return json(200, {});
+  });
+  return st;
+}
+
+const fullConfig = () => {
+  const c = blank();
+  c.version = 3; c.updatedAt = "2026-12-18T00:00:00.000Z";
+  c.design = { concept: "navygold", defaultTheme: "light", radius: "sharp", glow: false };
+  c.emails.hello = "contact@example-hello.test";
+  c.company.legalName = "Tophcomm Systems Inc.";
+  c.social = { github: "https://github.com/ffsfssoftwares-official" };
+  c.content.hidden = ["services:telecom-infrastructure-services"];
+  c.content.overrides = { "products:fs-erp": { name: "FS ERP Renamed" } };
+  c.content.photos = { "team:fritz-f-suarez": MEDIA_ID };
+  c.content.extraTeam = [{ id: "abcdef1234", name: "Added Person", role: "Engineer", bio: "Bio text", photo: MEDIA_ID }];
+  c.partners = { mode: "show", items: [{ id: "p1p1p1p1p1", name: "Acme Telecom Test", logo: MEDIA_ID, url: "https://example.com", caption: "Test caption" }] };
+  return c;
+};
+
+(async () => {
+  const browser = await chromium.launch();
+  const mk = async (init, opts = {}) => { const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, ...opts }); await ctx.addInitScript(() => Object.defineProperty(navigator, "hardwareConcurrency", { get: () => 8 })); const st = fakeWorker(ctx, init); return { ctx, st }; };
+  const nav = (p, name) => p.locator('nav[aria-label="Console sections"]').getByRole("button", { name, exact: true });
+  const text = async (p) => (await p.evaluate(() => document.body.innerText));
+
+  // ---------- A. Defaults: partners are "To be announced", no company named
+  {
+    const { ctx } = await mk();
+    const p = await ctx.newPage(); const errs = []; p.on("pageerror", (e) => errs.push(e.message));
+    await p.goto(BASE + "/", { waitUntil: "networkidle" });
+    const t = await text(p);
+    check("defaults: partners section shows 'To be announced' tiles", (t.match(/To be announced/g) || []).length === 5);
+    check("defaults: no telecom company is named anywhere on the home page", !/Ericsson|\bDITO\b|PLDT|Globe Telecom|Smart Communications/.test(t));
+    check("defaults: footer carries the confirmed social links", await p.locator('footer a[href="https://www.linkedin.com/company/tophcommsystems"]').count() === 1);
+    check("defaults: no page errors", errs.length === 0, errs.join(";"));
+    await ctx.close();
+  }
+
+  // ---------- B. Published config is applied to the site
+  {
+    const { ctx } = await mk({ published: fullConfig() });
+    const p = await ctx.newPage(); const errs = []; p.on("pageerror", (e) => errs.push(e.message));
+    await p.goto(BASE + "/", { waitUntil: "networkidle" });
+    await p.waitForTimeout(500);
+    const attrs = await p.evaluate(() => { const d = document.documentElement; return { design: d.dataset.design, theme: d.dataset.theme, radius: d.dataset.radius, glow: d.dataset.glow }; });
+    check("config: design concept applied", attrs.design === "navygold", JSON.stringify(attrs));
+    check("config: default theme applied (no saved choice)", attrs.theme === "light");
+    check("config: radius and glow applied", attrs.radius === "sharp" && attrs.glow === "off");
+    check("config: partners listed with name", await p.locator('img[alt="Acme Telecom Test"]').count() === 1);
+    check("config: partner logo loads from the media endpoint", await p.locator(`img[src="${FORMS}/api/media/${MEDIA_ID}"]`).count() >= 1);
+    check("config: footer email changed", await p.locator('footer a[href="mailto:contact@example-hello.test"]').count() === 1);
+    check("config: custom social replaces the defaults", await p.locator('footer a[href="https://github.com/ffsfssoftwares-official"]').count() === 1 && await p.locator('footer a[href*="linkedin"]').count() === 0);
+    await p.goto(BASE + "/services", { waitUntil: "networkidle" });
+    check("config: hidden service is gone from the list", !(await text(p)).includes("Telecom Infrastructure Services"));
+    await p.goto(BASE + "/services/telecom-infrastructure-services", { waitUntil: "networkidle" });
+    check("config: hidden service page shows not found", /error 404/i.test(await text(p)));
+    await p.goto(BASE + "/products", { waitUntil: "networkidle" });
+    check("config: product rename applied", (await text(p)).includes("FS ERP Renamed"));
+    await p.goto(BASE + "/team", { waitUntil: "networkidle" });
+    check("config: team photo and added member render", await p.locator("main img[alt^='Photo of']").count() === 2 && (await text(p)).includes("Added Person"));
+    await p.keyboard.press("Control+k");
+    await p.waitForTimeout(300);
+    await p.keyboard.type("Telecom Infrastructure");
+    await p.waitForTimeout(400);
+    check("config: hidden service is gone from search", !(await p.locator('[role="dialog"]').innerText()).includes("Telecom Infrastructure Services"));
+    check("config: no page errors", errs.length === 0, errs.join(";"));
+    // cache: next visit applies the design before React runs, even with the Worker unreachable
+    await p.close();
+    const p2 = await ctx.newPage();
+    await ctx.route(FORMS + "/**", (r) => r.abort(), { times: 0 });
+    await p2.route(FORMS + "/**", (r) => r.abort());
+    await p2.goto(BASE + "/", { waitUntil: "domcontentloaded" });
+    const early = await p2.evaluate(() => document.documentElement.dataset.design);
+    check("cache: last config applies at first paint, Worker offline", early === "navygold", early);
+    await ctx.close();
+  }
+
+  // ---------- C. Visitor's own choices beat the console default
+  {
+    const { ctx } = await mk({ published: fullConfig() });
+    await ctx.addInitScript(() => { try { localStorage.setItem("tophcomm-theme", "dark"); } catch (e) {} });
+    const p = await ctx.newPage();
+    await p.goto(BASE + "/", { waitUntil: "networkidle" });
+    check("config: a visitor's saved theme wins over the console default", await p.evaluate(() => document.documentElement.dataset.theme) === "dark");
+    await ctx.close();
+  }
+
+  // ---------- D. Hide everything: no crash on any page
+  {
+    const c = blank();
+    c.content.hidden = ["services:telecom-infrastructure-services", "services:network-deployment-optimization", "services:enterprise-software-development", "services:erp-implementation-integration", "services:cybersecurity-compliance-advisory", "services:project-program-management", "products:fs-erp", "products:fs-project-costing", "products:fs-procurement", "products:fs-inventory", "products:fs-accounting", "products:fs-document-control", "products:fs-reporting", "solutions:construction-architecture", "solutions:telecom-network", "solutions:enterprise-sme", "solutions:government-public-sector", "insights:choosing-an-erp-for-construction", "insights:why-static-first-is-a-security-advantage", "insights:telecom-rollout-readiness-checklist", "team:fritz-f-suarez"];
+    const { ctx } = await mk({ published: c });
+    const p = await ctx.newPage(); const errs = [];
+    p.on("pageerror", (e) => { if (!/Failed to fetch/.test(e.message)) errs.push(e.message); }); p.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource|net::ERR|Failed to fetch/.test(m.text())) errs.push(m.text()); });
+    const routes = ["/", "/services", "/products", "/solutions", "/insights", "/team", "/about", "/projects", "/contact", "/get-quote", "/downloads", "/security", "/products/fs-erp", "/services/project-program-management", "/insights/telecom-rollout-readiness-checklist"];
+    let blanks = 0;
+    for (const r of routes) {
+      await p.goto(BASE + r, { waitUntil: "networkidle" });
+      await p.waitForSelector("h1, h2", { timeout: 5000 }).catch(() => blanks++);
+    }
+    check("hide-all: 15 routes render with every item hidden", blanks === 0, `${blanks} blank`);
+    check("hide-all: no runtime errors on any route", errs.length === 0, errs.slice(0, 3).join(" | "));
+    await ctx.close();
+  }
+
+  // ---------- E. Hostile config values never become markup or links
+  {
+    const c = blank();
+    c.content.overrides = { "products:fs-erp": { name: "<img src=x onerror=window.__pwned=1>FS ERP" } };
+    c.social = { linkedin: "javascript:alert(1)", facebook: "http://insecure.example.com" };
+    c.hero.splineUrl = "https://evil.example.com/scene.splinecode";
+    c.integrations.ga4Id = "G-<script>";
+    c.partners = { mode: "show", items: [{ id: "q1q1q1q1q1", name: "<b>Bold</b>", logo: "../../etc/passwd", url: "javascript:alert(1)", caption: "" }] };
+    const { ctx } = await mk({ published: c });
+    const p = await ctx.newPage();
+    await p.goto(BASE + "/products", { waitUntil: "networkidle" });
+    check("hostile: HTML in text is shown as text, never executed", await p.evaluate(() => window.__pwned === undefined) && await p.locator("main img[src='x']").count() === 0);
+    await p.goto(BASE + "/", { waitUntil: "networkidle" });
+    check("hostile: javascript: and http: social links are dropped", await p.locator('footer a[href^="javascript"], footer a[href^="http://"]').count() === 0);
+    check("hostile: bad partner link and logo are dropped", await p.locator('a[href^="javascript"]').count() === 0 && await p.locator('img[src*="passwd"]').count() === 0);
+    check("hostile: invalid GA4 id leaves no analytics banner", await p.locator('section[aria-label="Analytics choice"]').count() === 0);
+    await ctx.close();
+  }
+
+  // ---------- F. Analytics consent
+  {
+    const c = blank(); c.integrations.ga4Id = "G-TEST123456"; c.integrations.cfAnalyticsToken = "a".repeat(32);
+    const { ctx, st } = await mk({ published: c });
+    const p = await ctx.newPage();
+    await p.goto(BASE + "/", { waitUntil: "networkidle" });
+    await p.waitForTimeout(600);
+    check("analytics: banner is shown and GA4 has NOT loaded before consent", await p.locator('section[aria-label="Analytics choice"]').count() === 1 && st.gtm === 0, `gtm=${st.gtm}`);
+    await p.getByRole("button", { name: "Allow analytics" }).click();
+    await p.waitForTimeout(800);
+    check("analytics: GA4 loads only after Allow", st.gtm > 0 && await p.locator('section[aria-label="Analytics choice"]').count() === 0);
+    await ctx.close();
+    const b = await mk({ published: c });
+    const p2 = await b.ctx.newPage();
+    await p2.goto(BASE + "/", { waitUntil: "networkidle" });
+    await p2.getByRole("button", { name: "No thanks" }).click();
+    await p2.reload({ waitUntil: "networkidle" }); await p2.waitForTimeout(500);
+    check("analytics: 'No thanks' is remembered and GA4 never loads", b.st.gtm === 0 && await p2.locator('section[aria-label="Analytics choice"]').count() === 0);
+    await p2.getByRole("button", { name: "Analytics settings" }).click();
+    check("analytics: footer link reopens the choice", await p2.locator('section[aria-label="Analytics choice"]').count() === 1);
+    await b.ctx.close();
+    const g = await mk({ published: c });
+    await g.ctx.addInitScript(() => Object.defineProperty(navigator, "globalPrivacyControl", { get: () => true }));
+    const p3 = await g.ctx.newPage();
+    await p3.goto(BASE + "/", { waitUntil: "networkidle" }); await p3.waitForTimeout(500);
+    check("analytics: Global Privacy Control means no banner and no GA4", g.st.gtm === 0 && await p3.locator('section[aria-label="Analytics choice"]').count() === 0);
+    await g.ctx.close();
+  }
+
+  // ---------- G. Console gates
+  {
+    const a = await mk({ extra: { mode: "signed-out" } });
+    const p = await a.ctx.newPage();
+    await p.goto(BASE + "/console", { waitUntil: "networkidle" });
+    check("console: signed-out visitors get a sign-in link and no settings", await p.getByRole("link", { name: "Sign in" }).count() === 1 && !(await text(p)).includes("Design studio"));
+    check("console: page is noindex", (await p.locator('meta[name="robots"]').getAttribute("content")) === "noindex, nofollow");
+    await a.ctx.close();
+    const n = await mk({ extra: { mode: "not-configured" } });
+    const p2 = await n.ctx.newPage();
+    await p2.goto(BASE + "/console", { waitUntil: "networkidle" });
+    check("console: not-configured state explains the setup", (await text(p2)).includes("Console not set up yet"));
+    await n.ctx.close();
+    const o = await mk();
+    const p3 = await o.ctx.newPage();
+    await p3.goto(BASE + "/console", { waitUntil: "networkidle" });
+    await p3.waitForSelector("text=Overview");
+    check("console: console route is not in the sitemap or marketing navigation", await p3.locator("nav[aria-label='Primary'] a[href='/console']").count() === 0);
+    await o.ctx.close();
+  }
+
+  // ---------- H. Console workflow
+  {
+    const { ctx, st } = await mk({ published: blank() });
+    const p = await ctx.newPage(); const errs = [];
+    p.on("pageerror", (e) => errs.push(e.message));
+    await p.goto(BASE + "/console", { waitUntil: "networkidle" });
+    await p.waitForSelector("text=Signed in as ffs.fssoftwares@gmail.com");
+    const tabs = await p.locator('nav[aria-label="Console sections"] button').allInnerTexts();
+    check("console: all 8 modules are present", tabs.length === 8, tabs.join(","));
+    check("console: Publish is disabled until something changes", await p.getByRole("button", { name: "Publish" }).isDisabled());
+
+    await nav(p, "Design studio").click();
+    await p.getByText("Navy and Gold").first().click();
+    await p.getByLabel("Default theme", { exact: true }).selectOption("light");
+    await p.getByLabel("Corners", { exact: true }).selectOption("sharp");
+    check("console: edits mark the draft as unsaved", (await text(p)).includes("Unsaved changes"));
+    await p.getByRole("button", { name: "Save draft" }).click();
+    await p.waitForSelector("text=Draft saved.");
+    const put = st.calls.find((c) => c.m === "PUT");
+    const saved = put && JSON.parse(put.body);
+    check("console: save sends the draft with the X-Console header", put && put.consoleHeader === "1" && saved.design.concept === "navygold" && saved.design.defaultTheme === "light" && saved.design.radius === "sharp");
+
+    await nav(p, "Content").click();
+    await p.getByRole("tab", { name: "Products" }).click();
+    await p.getByRole("checkbox", { name: /^Inventory/ }).uncheck();
+    await p.getByRole("tab", { name: "Team" }).click();
+    await p.getByRole("button", { name: "Add a team member" }).click();
+    check("console: content toggles and added team member are in the draft", (await text(p)).includes("Additional team members"));
+
+    await nav(p, "Partners").click();
+    await p.getByRole("radio", { name: /The partners listed below/ }).check();
+    await p.getByRole("button", { name: "Add a partner" }).click();
+    await p.getByLabel("Company name").fill("Console Partner");
+    await p.getByRole("button", { name: "Choose image" }).click();
+    await p.getByLabel(/Upload an image for/).setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: PNG });
+    await p.waitForSelector("text=Uploaded logo.png.");
+    check("console: image upload reaches the media endpoint and fills the field", st.calls.some((c) => c.path === "/api/admin/media" && c.consoleHeader === "1") && await p.locator(`img[src="${FORMS}/api/media/${"b".repeat(24)}"]`).count() >= 1);
+
+    await nav(p, "Integrations").click();
+    await p.getByLabel("Turnstile site key").fill("0x4AAAAAAATESTKEY123");
+    await p.getByLabel("Cal.com booking link").fill("tophcomm/intro");
+
+    p.once("dialog", (d) => d.accept());
+    await p.getByRole("button", { name: "Publish" }).click();
+    await p.waitForSelector("text=Published as version 1.");
+    const pub = st.calls.find((c) => c.path === "/api/admin/publish");
+    check("console: publish saves the draft first and sends X-Console", pub && pub.consoleHeader === "1" && st.published.partners.items[0].name === "Console Partner" && st.published.content.hidden.includes("products:fs-inventory") && st.published.integrations.calLink === "tophcomm/intro");
+
+    await nav(p, "Versions").click();
+    check("console: published version appears as Live", (await text(p)).includes("Version 1") && (await text(p)).includes("Live"));
+
+    const [prev] = await Promise.all([ctx.waitForEvent("page"), (async () => { await p.getByRole("button", { name: "Preview draft" }).click(); })()]);
+    await prev.waitForLoadState("networkidle"); await prev.waitForTimeout(600);
+    check("console: Preview draft opens the site with a draft banner", (await text(prev)).includes("Previewing the unpublished draft") && st.calls.filter((c) => c.path === "/api/admin/state").length >= 2);
+    await prev.getByRole("button", { name: "Exit preview" }).click();
+    await prev.waitForLoadState("networkidle");
+    check("console: Exit preview returns to the public view", !(await text(prev)).includes("Previewing the unpublished draft"));
+    check("console: no page errors in the workflow", errs.length === 0, errs.join(";"));
+
+    // axe in both themes on every module
+    for (const theme of ["dark", "light"]) {
+      await p.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
+      for (const m of ["Overview", "Design studio", "Content", "Partners", "Site and contact", "Integrations", "Media library", "Versions"]) {
+        await nav(p, m).click();
+        await p.waitForTimeout(150);
+        await p.evaluate(AXE);
+        const res = await p.evaluate(() => axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "best-practice"] } }).then((r) => r.violations.filter((v) => v.impact !== "minor").map((v) => v.id + ":" + v.nodes[0].target.join(" "))));
+        check(`console a11y: ${m} (${theme}) has no violations`, res.length === 0, res.join(" | "));
+      }
+    }
+    await ctx.close();
+  }
+
+  // ---------- I. Console on a phone
+  {
+    const { ctx } = await mk({}, { viewport: { width: 390, height: 844 } });
+    const p = await ctx.newPage();
+    await p.goto(BASE + "/console", { waitUntil: "networkidle" });
+    await p.waitForSelector("text=Overview");
+    const over = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    check("console: no horizontal page scroll at 390px", over <= 1, `${over}px`);
+    await ctx.close();
+  }
+
+  await browser.close();
+  console.log(`\n${pass} passed, ${fail} failed`);
+  process.exit(fail ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

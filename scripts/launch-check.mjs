@@ -10,25 +10,27 @@ const items = [];
 const add = (level, ok, what, fix) => items.push({ level, ok, what, fix });
 
 const config = read("src/config.ts");
-add("BLOCKER", !config.includes("Slk6b8kz3LRlKiyk"), "Spline scene is your own (not the motionsites template)", "Set SPLINE_SCENE_URL in src/config.ts (docs/SPLINE-REPLACEMENT.md)");
+// Owner decisions (hand-off, 2026-12-17): go live on the target date with sample copy and the template scene.
+// All of it stays editable in the console, so these are reminders, not blockers.
+add("INFO", !config.includes("Slk6b8kz3LRlKiyk"), "Spline scene is your own (template scene kept by owner decision)", "Console > Design studio > Home page 3D scene");
 
 for (const f of ["services", "products", "solutions", "insights"]) {
   const t = read(`src/data/${f}.ts`);
-  add("BLOCKER", !/SAMPLE (COPY|EDITORIAL)/.test(t), `src/data/${f}.ts is approved copy`, "Review the copy, then delete the SAMPLE header comment");
+  add("INFO", !/SAMPLE (COPY|EDITORIAL)/.test(t), `${f} wording is final (sample copy accepted for launch)`, "Console > Content: reword or hide any item");
 }
-add("BLOCKER", !/Role title is sample copy/.test(read("src/data/team.ts")), "Team title, bio and photo confirmed", "Edit src/data/team.ts, then delete the sample comment");
+add("INFO", !/Role title is sample copy/.test(read("src/data/team.ts")), "Team title, bio and photo confirmed", "Console > Content > Team: edit text, add a photo, add members");
 
-add("BLOCKER", !read("workers/contact-form/wrangler.toml").includes("REPLACE_WITH_KV_NAMESPACE_ID"), "Worker KV namespace id set", "wrangler kv namespace create RATE_LIMIT, paste the id into workers/contact-form/wrangler.toml");
-add("BLOCKER", !!process.env.VITE_TURNSTILE_SITE_KEY, "VITE_TURNSTILE_SITE_KEY set (Actions variable)", "Create a Turnstile widget in Cloudflare; the site key is public");
-add("BLOCKER", !!process.env.VITE_CAL_LINK && process.env.VITE_CAL_LINK !== "tophcomm/discovery-call", "VITE_CAL_LINK points to a real Cal.com event", "Create the event, set username/slug");
-add("BLOCKER", !!process.env.VITE_DESIGN, "Final design concept pinned (VITE_DESIGN: facet, sentinel, navygold or paper)", "Compare the concepts at /design-lab, then set the Actions variable VITE_DESIGN");
-add("BLOCKER", process.env.VITE_SITE_LIVE === "true", "VITE_SITE_LIVE=true (otherwise every page is noindex and robots.txt blocks all)", "Set the Actions variable only on go-live day");
+add("BLOCKER", !read("workers/contact-form/wrangler.toml").includes("REPLACE_WITH_KV_NAMESPACE_ID"), "Worker KV namespace id set (forms, rate limiting and the console need it)", "npm run cloudflare:bootstrap, or: wrangler kv namespace create FORMS_KV, then paste the id into workers/contact-form/wrangler.toml");
+add("INFO", !!process.env.VITE_TURNSTILE_SITE_KEY, "Turnstile site key set as an Actions variable (or in Console > Integrations)", "Forms cannot verify visitors until one of the two is set");
+add("INFO", !!process.env.VITE_CAL_LINK && process.env.VITE_CAL_LINK !== "tophcomm/discovery-call", "Cal.com booking link is a real event (or set in Console > Integrations)", "Create the event, set username/slug");
+add("INFO", !!process.env.VITE_DESIGN, "Final design concept pinned at build (VITE_DESIGN), or chosen in Console > Design studio", "Until chosen, the built-in Facet Glass design is used");
+add("INFO", process.env.VITE_SITE_LIVE !== "false", "Site is set to be indexed (the deploy workflow defaults VITE_SITE_LIVE to true)", "Set the Actions variable VITE_SITE_LIVE=false to hold the site back as noindex");
 
 const secDate = /Expires:\s*(\S+)/.exec(read("public/.well-known/security.txt"))?.[1];
 const days = secDate ? (Date.parse(secDate) - Date.now()) / 864e5 : -1;
 add("BLOCKER", days > 30, "security.txt expiry is more than 30 days away", "Update Expires in public/.well-known/security.txt");
 
-add("INFO", /socials:\s*\[\]/.test(config) === false, "Social profile links added", "Add verified profiles to SITE.socials (empty hides the row)");
+add("INFO", /linkedin\.com\/company\/tophcommsystems/.test(config), "Social profile links added", "Console > Site and contact");
 add("INFO", !/available:\s*false/.test(read("src/data/downloads.ts")), "Installer downloads published with SHA-256", "After the first desktop release, set url, sha256 and available: true");
 const flags = /CONTENT_FLAGS = \{([^}]*)\}/.exec(config)?.[1] ?? "";
 add("INFO", /true/.test(flags), "At least one proof section (metrics, logos, testimonials, case studies) is on", "Fill src/data/proof.ts or projects.ts, then flip the flag");

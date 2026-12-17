@@ -5,6 +5,7 @@ import { Footer } from "@/components/layout/Footer";
 import { SearchDialog } from "@/components/SearchDialog";
 import { BookingDialog } from "@/components/BookingDialog";
 import { CompareBar } from "@/components/CompareBar";
+import { ConsentBanner } from "@/components/ConsentBanner";
 import { DesignSwitcher } from "@/components/DesignSwitcher";
 import { Skeleton } from "@/components/ui/form-controls";
 import { RouteErrorBoundary } from "@/components/RouteErrorBoundary";
@@ -64,6 +65,7 @@ export function Layout() {
       <SearchDialog />
       <BookingDialog />
       <CompareBar />
+      <ConsentBanner />
       <DesignSwitcher />
       <ScrollManager />
     </div>

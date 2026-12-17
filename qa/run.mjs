@@ -59,7 +59,7 @@ const run = (file, extra = {}) =>
 let failed = false;
 try {
   await waitForServer();
-  for (const [suite, extra] of [["interact.cjs", {}], ["crawl.cjs", { QA_THEME: "dark" }], ["crawl.cjs", { QA_THEME: "light" }]]) {
+  for (const [suite, extra] of [["interact.cjs", {}], ["console.cjs", {}], ["crawl.cjs", { QA_THEME: "dark" }], ["crawl.cjs", { QA_THEME: "light" }]]) {
     console.log(`\n=== ${suite} ${extra.QA_THEME ? `(${extra.QA_THEME} theme)` : ""} ===`);
     if ((await run(suite, extra)) !== 0) failed = true;
   }

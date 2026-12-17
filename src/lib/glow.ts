@@ -14,6 +14,7 @@ export function initGlassGlow(): void {
     frame = 0;
     const e = last;
     if (!e || !(e.target instanceof Element)) return;
+    if (document.documentElement.getAttribute("data-glow") === "off") return;
     const card = e.target.closest<HTMLElement>(".glass-card");
     if (!card) return;
     const r = card.getBoundingClientRect();

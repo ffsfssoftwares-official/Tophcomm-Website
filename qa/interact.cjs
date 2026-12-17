@@ -28,6 +28,7 @@ async function newCtx(browser, opts = {}) {
     if (url.includes("challenges.cloudflare.com/turnstile")) return route.fulfill({ status: 200, contentType: "application/javascript", body: TURNSTILE_STUB });
     if (url.startsWith("https://forms.tophcomm.systems")) {
       if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "content-type" } });
+      if (url.includes("/api/")) return route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: "{}" });
       posts.push(JSON.parse(req.postData() || "{}"));
       return route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: '{"ok":true}' });
     }

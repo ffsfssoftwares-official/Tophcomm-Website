@@ -5,6 +5,7 @@ import { HelmetProvider } from "react-helmet-async";
 import { registerSW } from "virtual:pwa-register";
 import App from "@/App";
 import { UIProvider } from "@/context/UIContext";
+import { ConfigRoot } from "@/context/ConfigContext";
 import { ThemeProvider } from "@/context/ThemeContext";
 import { DesignProvider } from "@/context/DesignContext";
 import { initAnalytics } from "@/lib/analytics";
@@ -30,13 +31,15 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <HelmetProvider>
       <BrowserRouter>
-        <ThemeProvider>
-          <DesignProvider>
-            <UIProvider>
-              <App />
-            </UIProvider>
-          </DesignProvider>
-        </ThemeProvider>
+        <ConfigRoot>
+          <ThemeProvider>
+            <DesignProvider>
+              <UIProvider>
+                <App />
+              </UIProvider>
+            </DesignProvider>
+          </ThemeProvider>
+        </ConfigRoot>
       </BrowserRouter>
     </HelmetProvider>
   </StrictMode>,

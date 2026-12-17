@@ -24,11 +24,11 @@ const THEME_INIT_HASH = `'sha256-${createHash("sha256").update(THEME_INIT).diges
 
 const CSP = [
   "default-src 'self'",
-  `script-src 'self' ${THEME_INIT_HASH} 'wasm-unsafe-eval' https://challenges.cloudflare.com https://static.cloudflareinsights.com`,
+  `script-src 'self' ${THEME_INIT_HASH} 'wasm-unsafe-eval' https://challenges.cloudflare.com https://static.cloudflareinsights.com https://www.googletagmanager.com`,
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self'",
   "img-src 'self' data: blob: https:",
-  "connect-src 'self' https://*.spline.design https://forms.tophcomm.systems https://cloudflareinsights.com",
+  "connect-src 'self' https://*.spline.design https://forms.tophcomm.systems https://cloudflareinsights.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com",
   "frame-src https://challenges.cloudflare.com https://cal.com",
   "worker-src 'self' blob:",
   "object-src 'none'",
