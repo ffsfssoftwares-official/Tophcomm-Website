@@ -1,0 +1,18 @@
+{
+  "extends": "./builder.base.json",
+  "appId": "systems.tophcomm.app.standalone",
+  "productName": "Tophcomm Systems Standalone",
+  "extraMetadata": {
+    "edition": "standalone"
+  },
+  "extraResources": [
+    {
+      "from": "site",
+      "to": "site"
+    }
+  ],
+  "directories": {
+    "output": "release/standalone",
+    "buildResources": "build"
+  }
+}

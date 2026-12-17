@@ -22,19 +22,20 @@ Follow `docs/LAUNCH-DAY.md` for the order. `npm run launch-check` must show no T
 - [ ] `sitemap.xml` submitted to Google Search Console and Bing Webmaster Tools.
 - [ ] `security.txt` expiry date is still in the future.
 
-## B. Windows installers (Tauri)
+## B. Windows installers (Electron, built and tested)
 
-- [ ] Decision made on a **code-signing certificate** (EV or OV). Unsigned builds trigger SmartScreen warnings.
-- [ ] Version bumped consistently in `desktop/package.json`, `src-tauri/Cargo.toml` and both `tauri*.conf.json`.
-- [ ] Create a version tag (for example `v1.0.0`) to trigger `desktop-release.yml` on `windows-latest`.
-- [ ] Workflow produces **four** artifacts: web-based `.exe` and `.msi`, standalone `.exe` and `.msi`.
-- [ ] First CI run succeeded (this is the first real compile of the Tauri crate; fix any build errors before publishing).
-- [ ] On a clean Windows machine: install, launch, confirm navigation stays inside the allow-list and external links open in the default browser.
+- [ ] Decision made on a **code-signing certificate** (EV or OV). The installers are unsigned, so SmartScreen shows "Windows protected your PC" until you sign or build reputation (More info, then Run anyway).
+- [ ] Version bumped in `desktop-win/package.json` and `RELEASE_VERSION` in `src/data/downloads.ts` (they must match, because the file names carry the version).
+- [ ] Create a version tag (for example `v1.0.0`) to trigger `desktop-win-release.yml`. It runs the unit tests, the Electron end-to-end tests under a virtual display, builds both installers and attaches them with `SHA256SUMS.txt`.
+- [ ] Workflow produced two installers: `Tophcomm-Systems-Web-Setup-<version>.exe` and `Tophcomm-Systems-Standalone-Setup-<version>.exe`.
+- [ ] On a clean Windows machine (not tested here, because the installers cannot run without Windows): install without admin rights, launch, confirm external links open in the default browser and the Start menu and desktop shortcuts carry the app icon.
+- [ ] Web edition: with the network off it shows the offline page, and it opens the site by itself when the network returns.
 - [ ] Standalone edition works with the network disabled.
-- [ ] Uninstall leaves no files behind.
-- [ ] SHA-256 values printed by the workflow pasted into `src/data/downloads.ts` (`sha256`), and `available` set to `true`.
+- [ ] Uninstall (Settings, Apps) removes the app folder and both shortcuts.
+- [ ] SHA-256 values from `SHA256SUMS.txt` pasted into `src/data/downloads.ts` (`sha256` and `url`), and `available` set to `true`.
 - [ ] Redeploy the website so `/downloads` shows the checksums.
-- [ ] Verification command on the Downloads page tested: `Get-FileHash .\Tophcomm-Systems-Setup-x64.exe -Algorithm SHA256`.
+- [ ] Verification command on the Downloads page tested: `Get-FileHash .\Tophcomm-Systems-Web-Setup-1.0.0.exe -Algorithm SHA256`.
+- [ ] Optional MSI for managed deployment: run `desktop-release.yml` (Tauri) manually. Its Rust code compiles and its unit tests pass on Linux, but it has never been built on Windows.
 
 ## C. After launch
 

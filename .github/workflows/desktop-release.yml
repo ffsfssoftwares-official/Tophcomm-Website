@@ -1,11 +1,11 @@
-name: Windows installers (Tauri)
+name: Windows installers (Tauri, optional MSI build)
 
 # Builds BOTH editions on windows-latest and attaches them to a GitHub Release.
 #   web        -> loads https://tophcomm.systems in a hardened webview (always current)
 #   standalone -> bundles /dist for fully offline use
+# Optional and manual: the lighter Tauri shell, which also produces MSI packages for managed deployment.
+# Tagged releases use desktop-win-release.yml (Electron), which is built and tested end to end. Do not run both for one tag.
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
 
 permissions:

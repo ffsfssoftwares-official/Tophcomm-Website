@@ -64,4 +64,4 @@ Deploy with `VITE_SITE_LIVE` unset. Every page carries `noindex` and `robots.txt
 
 ## 7. Windows installers
 
-Tag a release (`git tag v1.0.0 && git push --tags`). The first run on `windows-latest` is the first real compile of the desktop shell; fix anything it reports before publishing. Paste the printed SHA-256 values into `src/data/downloads.ts`, set `available: true`, redeploy. Decide on a code-signing certificate to avoid SmartScreen warnings.
+Tag a release (`git tag v1.0.0 && git push --tags`). `desktop-win-release.yml` tests and builds both installers (web-based and standalone) and attaches them to the GitHub Release with `SHA256SUMS.txt`. Paste each SHA-256 and URL into `src/data/downloads.ts`, set `available: true`, redeploy. The installers are unsigned: decide on a code-signing certificate to avoid SmartScreen warnings. They have been built and tested here, but never run on Windows, so do the clean-machine checks in `docs/RELEASE-CHECKLIST.md` section B before announcing.

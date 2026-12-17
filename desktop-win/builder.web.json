@@ -1,0 +1,10 @@
+{
+  "extends": "./builder.base.json",
+  "extraMetadata": {
+    "edition": "web"
+  },
+  "directories": {
+    "output": "release/web",
+    "buildResources": "build"
+  }
+}

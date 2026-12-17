@@ -1,0 +1,26 @@
+{
+  "name": "tophcomm-systems-desktop",
+  "productName": "Tophcomm Systems",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Tophcomm Systems | FS Softwares desktop app for Windows",
+  "author": "FS Softwares",
+  "main": "src/main.js",
+  "edition": "web",
+  "scripts": {
+    "test": "node --test test/nav.test.js",
+    "test:e2e": "xvfb-run -a node test/app.e2e.cjs && xvfb-run -a node test/web.e2e.cjs",
+    "stage:site": "node scripts/stage-site.mjs",
+    "build:web": "electron-builder --win dir --x64 --config builder.web.json && node scripts/make-installer.mjs web",
+    "build:standalone": "npm run stage:site && electron-builder --win dir --x64 --config builder.standalone.json && node scripts/make-installer.mjs standalone",
+    "build:all": "npm run build:web && npm run build:standalone",
+    "start": "electron . --no-sandbox",
+    "start:standalone": "npm run stage:site && electron . --no-sandbox --edition=standalone"
+  },
+  "devDependencies": {
+    "@electron/fuses": "1.8.0",
+    "electron": "33.2.1",
+    "electron-builder": "25.1.8",
+    "resedit": "2.0.3"
+  }
+}

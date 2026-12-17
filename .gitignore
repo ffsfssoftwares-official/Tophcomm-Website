@@ -15,3 +15,5 @@ sbom.json
 # QA output
 qa/.out/
 workers/contact-form/.test-build/
+
+desktop/src-tauri/gen

@@ -26,6 +26,10 @@ The interface follows the Facet design language: smoked-glass surfaces on #05050
 
 Tokens live in `src/styles/index.css` (`:root` / `[data-theme="dark"]` and `[data-theme="light"]`). Add new colours as tokens, never as hard-coded values, so both themes keep working.
 
+## Windows installers
+
+`desktop-win/` builds two per-user Windows installers (Electron and NSIS): **Web-based** (opens the live site in a hardened window) and **Standalone** (bundles the site for offline use). They build on Linux, and their navigation rules and security settings are covered by unit and end-to-end tests. They are unsigned until you add a code-signing certificate. See `desktop-win/README.md`. A lighter Tauri alternative that also makes MSI packages is in `desktop/`.
+
 ## Design lab (choose the final design)
 
 The site ships four design concepts, each with a dark and a light theme: **Facet Glass** (default), **Sentinel Green**, **Navy and Gold** and **Ink and Paper**. While the site is not live, a floating **Design** button (bottom left) previews any concept across every page, and `/design-lab` compares them side by side. `?design=navygold` on any URL previews a concept and remembers it in that browser.
