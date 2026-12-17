@@ -6,6 +6,7 @@ import { registerSW } from "virtual:pwa-register";
 import App from "@/App";
 import { UIProvider } from "@/context/UIContext";
 import { ThemeProvider } from "@/context/ThemeContext";
+import { DesignProvider } from "@/context/DesignContext";
 import { initAnalytics } from "@/lib/analytics";
 import { enforceFrameBusting } from "@/lib/security";
 import { initGlassGlow } from "@/lib/glow";
@@ -30,9 +31,11 @@ createRoot(document.getElementById("root")!).render(
     <HelmetProvider>
       <BrowserRouter>
         <ThemeProvider>
-          <UIProvider>
-            <App />
-          </UIProvider>
+          <DesignProvider>
+            <UIProvider>
+              <App />
+            </UIProvider>
+          </DesignProvider>
         </ThemeProvider>
       </BrowserRouter>
     </HelmetProvider>

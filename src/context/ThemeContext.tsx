@@ -1,8 +1,8 @@
+import { currentDesign, themeColorFor } from "@/lib/design";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
 export type Theme = "dark" | "light";
 const KEY = "tophcomm-theme";
-const THEME_COLOR: Record<Theme, string> = { dark: "#050507", light: "#e6e7ed" };
 
 interface ThemeState {
   theme: Theme;
@@ -22,7 +22,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
-    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", THEME_COLOR[theme]);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", themeColorFor(currentDesign(), theme));
   }, [theme]);
 
   const setTheme = useCallback((t: Theme) => {

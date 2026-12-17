@@ -21,6 +21,7 @@ add("BLOCKER", !/Role title is sample copy/.test(read("src/data/team.ts")), "Tea
 add("BLOCKER", !read("workers/contact-form/wrangler.toml").includes("REPLACE_WITH_KV_NAMESPACE_ID"), "Worker KV namespace id set", "wrangler kv namespace create RATE_LIMIT, paste the id into workers/contact-form/wrangler.toml");
 add("BLOCKER", !!process.env.VITE_TURNSTILE_SITE_KEY, "VITE_TURNSTILE_SITE_KEY set (Actions variable)", "Create a Turnstile widget in Cloudflare; the site key is public");
 add("BLOCKER", !!process.env.VITE_CAL_LINK && process.env.VITE_CAL_LINK !== "tophcomm/discovery-call", "VITE_CAL_LINK points to a real Cal.com event", "Create the event, set username/slug");
+add("BLOCKER", !!process.env.VITE_DESIGN, "Final design concept pinned (VITE_DESIGN: facet, sentinel, navygold or paper)", "Compare the concepts at /design-lab, then set the Actions variable VITE_DESIGN");
 add("BLOCKER", process.env.VITE_SITE_LIVE === "true", "VITE_SITE_LIVE=true (otherwise every page is noindex and robots.txt blocks all)", "Set the Actions variable only on go-live day");
 
 const secDate = /Expires:\s*(\S+)/.exec(read("public/.well-known/security.txt"))?.[1];

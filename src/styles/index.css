@@ -71,6 +71,151 @@
     color-scheme: light;
   }
 
+  /* Design concept: sentinel */
+  [data-design="sentinel"] {
+    --radius: 0.5rem;
+  }
+  [data-design="sentinel"]:not([data-theme="light"]),
+  [data-design="sentinel"] [data-theme="dark"]:not([data-design]) {
+    --background: 220 14% 4%;
+    --foreground: 210 10% 90%;
+    --primary: 142 70% 50%;
+    --primary-foreground: 150 80% 5%;
+    --secondary: 220 10% 10%;
+    --secondary-foreground: 210 10% 90%;
+    --muted: 220 10% 9%;
+    --muted-foreground: 215 8% 63%;
+    --accent: 142 70% 50%;
+    --accent-foreground: 150 80% 5%;
+    --border: 220 8% 17%;
+    --input: 220 8% 20%;
+    --ring: 142 70% 50%;
+    --nav-button: 220 10% 13%;
+    --hero-bg: 220 14% 5%;
+    --ok: 142 70% 50%;
+    --ok-foreground: 150 80% 5%;
+  }
+  [data-design="sentinel"][data-theme="light"] {
+    --background: 150 8% 95%;
+    --foreground: 160 14% 8%;
+    --primary: 142 70% 24%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 150 8% 89%;
+    --secondary-foreground: 160 14% 8%;
+    --muted: 150 8% 90%;
+    --muted-foreground: 160 6% 32%;
+    --accent: 142 70% 24%;
+    --accent-foreground: 0 0% 100%;
+    --border: 150 6% 78%;
+    --input: 150 6% 74%;
+    --ring: 142 70% 24%;
+    --nav-button: 150 8% 88%;
+    --hero-bg: 150 10% 96%;
+    --ok: 142 70% 24%;
+    --ok-foreground: 0 0% 100%;
+  }
+
+  /* Design concept: navygold */
+  [data-design="navygold"] {
+    --radius: 0.25rem;
+  }
+  [data-design="navygold"]:not([data-theme="light"]),
+  [data-design="navygold"] [data-theme="dark"]:not([data-design]) {
+    --background: 222 47% 7%;
+    --foreground: 40 22% 90%;
+    --primary: 42 78% 60%;
+    --primary-foreground: 222 47% 8%;
+    --secondary: 222 35% 13%;
+    --secondary-foreground: 40 22% 90%;
+    --muted: 222 35% 11%;
+    --muted-foreground: 220 14% 66%;
+    --accent: 42 78% 60%;
+    --accent-foreground: 222 47% 8%;
+    --border: 222 28% 20%;
+    --input: 222 28% 24%;
+    --ring: 42 78% 60%;
+    --nav-button: 222 35% 15%;
+    --hero-bg: 222 50% 6%;
+    --ok: 42 78% 60%;
+    --ok-foreground: 222 47% 8%;
+    --glass-rim: 42 70% 70% / 0.14;
+  }
+  [data-design="navygold"][data-theme="light"] {
+    --background: 40 30% 95%;
+    --foreground: 222 47% 11%;
+    --primary: 222 55% 26%;
+    --primary-foreground: 40 30% 96%;
+    --secondary: 40 20% 88%;
+    --secondary-foreground: 222 47% 11%;
+    --muted: 40 20% 89%;
+    --muted-foreground: 222 14% 34%;
+    --accent: 222 55% 26%;
+    --accent-foreground: 40 30% 96%;
+    --border: 38 16% 78%;
+    --input: 38 16% 74%;
+    --ring: 222 55% 26%;
+    --nav-button: 40 20% 88%;
+    --hero-bg: 40 32% 96%;
+    --ok: 40 90% 32%;
+    --ok-foreground: 0 0% 100%;
+    --glass-rim: 38 60% 40% / 0.2;
+  }
+
+  /* Design concept: paper */
+  [data-design="paper"] {
+    --radius: 0.125rem;
+  }
+  [data-design="paper"]:not([data-theme="light"]),
+  [data-design="paper"] [data-theme="dark"]:not([data-design]) {
+    --background: 220 8% 8%;
+    --foreground: 40 8% 90%;
+    --primary: 214 75% 72%;
+    --primary-foreground: 220 20% 8%;
+    --secondary: 220 8% 13%;
+    --secondary-foreground: 40 8% 90%;
+    --muted: 220 8% 11%;
+    --muted-foreground: 220 6% 64%;
+    --accent: 214 75% 72%;
+    --accent-foreground: 220 20% 8%;
+    --border: 220 6% 20%;
+    --input: 220 6% 24%;
+    --ring: 214 75% 72%;
+    --nav-button: 220 8% 15%;
+    --hero-bg: 220 9% 7%;
+    --ok: 214 80% 76%;
+    --ok-foreground: 220 20% 8%;
+    --glass-top: 0 0% 100% / 0.03;
+    --glass-bottom: 0 0% 100% / 0.01;
+    --glass-rim: 0 0% 100% / 0.1;
+  }
+  [data-design="paper"][data-theme="light"] {
+    --background: 210 22% 96%;
+    --foreground: 222 30% 11%;
+    --primary: 218 72% 34%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 210 18% 90%;
+    --secondary-foreground: 222 30% 11%;
+    --muted: 210 18% 91%;
+    --muted-foreground: 220 10% 34%;
+    --accent: 218 72% 34%;
+    --accent-foreground: 0 0% 100%;
+    --border: 214 14% 80%;
+    --input: 214 14% 76%;
+    --ring: 218 72% 34%;
+    --nav-button: 210 16% 89%;
+    --hero-bg: 210 24% 97%;
+    --ok: 218 72% 34%;
+    --ok-foreground: 0 0% 100%;
+    --glass-top: 0 0% 100% / 0.9;
+    --glass-bottom: 0 0% 100% / 0.6;
+    --glass-rim: 222 30% 20% / 0.14;
+  }
+  [data-design="paper"] :is(h1, h2, h3, h4) {
+    font-family: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+  }
+
   html {
     scroll-behavior: smooth;
     -webkit-text-size-adjust: 100%;

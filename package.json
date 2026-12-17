@@ -14,7 +14,8 @@
     "sbom": "npx --yes @cyclonedx/cyclonedx-npm --output-file sbom.json",
     "test:worker": "npm --prefix workers/contact-form test",
     "test:e2e": "node qa/run.mjs",
-    "test": "npm run test:worker && npm run test:e2e"
+    "test": "npm run test:worker && npm run test:e2e",
+    "test:designs": "node qa/designs.cjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "5.3.2",

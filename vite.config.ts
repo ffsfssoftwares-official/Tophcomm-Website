@@ -4,6 +4,7 @@ import { VitePWA } from "vite-plugin-pwa";
 import path from "node:path";
 import fs from "node:fs";
 import { createHash } from "node:crypto";
+import { DESIGN_IDS, DEFAULT_DESIGN, THEME_COLORS, isDesignId } from "./src/lib/design-ids";
 
 /**
  * Strict CSP fallback (meta). Injected at BUILD time only so the Vite dev
@@ -14,7 +15,11 @@ import { createHash } from "node:crypto";
 // The one inline script: sets the saved theme before first paint (no flash, no extra render-blocking request).
 // It is allowed by hash, never by 'unsafe-inline'. Header-level CSP at Cloudflare must carry the same hash
 // (see docs/cloudflare-headers.md; the build writes dist/csp-hash.txt).
-const THEME_INIT = fs.readFileSync(path.resolve(__dirname, "src/lib/theme-init.js"), "utf8").trim();
+const THEME_INIT = fs
+  .readFileSync(path.resolve(__dirname, "src/lib/theme-init.js"), "utf8")
+  .replace("__DESIGN_IDS__", JSON.stringify(DESIGN_IDS))
+  .replace("__DESIGN_COLORS__", JSON.stringify(THEME_COLORS))
+  .trim();
 const THEME_INIT_HASH = `'sha256-${createHash("sha256").update(THEME_INIT).digest("base64")}'`;
 
 const CSP = [
@@ -60,11 +65,23 @@ function robotsShell(): Plugin {
   };
 }
 
+// Design concept: VITE_DESIGN is the final choice (default facet). Before go-live the design lab is on, so visitors with the
+// link can switch concepts; once VITE_SITE_LIVE=true the lab is off and the design is fixed, unless VITE_DESIGN_LAB=true.
+const DESIGN_ENV = process.env.VITE_DESIGN || DEFAULT_DESIGN;
+if (!isDesignId(DESIGN_ENV)) {
+  throw new Error(`VITE_DESIGN="${DESIGN_ENV}" is not a design. Use one of: ${DESIGN_IDS.join(", ")}`);
+}
+const DESIGN_LAB = !(process.env.VITE_SITE_LIVE === "true") || process.env.VITE_DESIGN_LAB === "true";
+
 function inlineThemeInit(): Plugin {
   return {
     name: "tophcomm-inline-theme-init",
     transformIndexHtml(html) {
-      return html.replace("<!--THEME-INIT-->", `<script>${THEME_INIT}</script>`);
+      const tag = '<html lang="en" data-theme="dark">';
+      if (!html.includes(tag)) throw new Error("index.html <html> tag changed; update the design plugin");
+      return html
+        .replace(tag, `<html lang="en" data-theme="dark" data-design="${DESIGN_ENV}" data-design-default="${DESIGN_ENV}" data-design-lab="${DESIGN_LAB ? "1" : "0"}">`)
+        .replace("<!--THEME-INIT-->", `<script>${THEME_INIT}</script>`);
     },
   };
 }

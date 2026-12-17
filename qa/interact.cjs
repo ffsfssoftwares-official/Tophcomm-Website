@@ -370,6 +370,64 @@ async function newCtx(browser, opts = {}) {
     await ctx.close();
   }
 
+  // ---------- Design lab: concepts, query parameter, persistence, switcher ----------
+  {
+    const { ctx } = await newCtx(browser);
+    const page = await ctx.newPage();
+    const attr = (n) => page.evaluate((k) => document.documentElement.getAttribute(k), n);
+    const primary = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--primary").trim());
+    await page.goto(BASE + "/", { waitUntil: "domcontentloaded" });
+    await page.waitForSelector("h1");
+    check("design: default concept is facet", (await attr("data-design")) === "facet");
+    check("design: lab is on in a not-live build", (await attr("data-design-lab")) === "1");
+    const facetPrimary = await primary();
+
+    await page.goto(BASE + "/design-lab", { waitUntil: "domcontentloaded" });
+    await page.getByRole("heading", { name: "Design lab", level: 1 }).waitFor();
+    check("design lab lists the 4 concepts", (await page.locator("[data-design-card]").count()) === 4);
+    check("design lab is noindex", /noindex/.test(await page.locator('meta[name="robots"]').first().getAttribute("content")));
+    check("design lab shows a copy-ready pin command", (await page.getByText("VITE_DESIGN=navygold").count()) === 1);
+
+    await page.getByRole("button", { name: "Preview Navy and Gold" }).click();
+    await page.waitForTimeout(150);
+    check("choosing a concept sets data-design", (await attr("data-design")) === "navygold");
+    check("concept changes the colour tokens", (await primary()) !== facetPrimary, facetPrimary + " -> " + (await primary()));
+    check("theme-color meta follows the concept", (await page.locator('meta[name="theme-color"]').getAttribute("content")) === "#090e1a");
+    check("choice persists in localStorage", (await page.evaluate(() => localStorage.getItem("tophcomm-design"))) === "navygold");
+
+    await page.goto(BASE + "/products", { waitUntil: "domcontentloaded" });
+    await page.waitForSelector("h1");
+    check("concept survives navigation and reload (no flash: set before paint)", (await attr("data-design")) === "navygold");
+
+    // The floating picker
+    await page.getByRole("button", { name: /Design concepts|Design/ }).first().click();
+    await page.getByRole("button", { name: /Ink and Paper/ }).click();
+    check("picker switches the whole site", (await attr("data-design")) === "paper");
+    await page.keyboard.press("Escape");
+    check("Escape closes the picker", (await page.getByRole("group", { name: "Design concepts" }).count()) === 0);
+
+    // Query parameter wins and is validated
+    await page.goto(BASE + "/?design=sentinel", { waitUntil: "domcontentloaded" });
+    check("?design= selects a concept", (await attr("data-design")) === "sentinel");
+    await page.goto(BASE + "/?design=%3Cscript%3E", { waitUntil: "domcontentloaded" });
+    check("invalid ?design= is ignored (falls back to saved choice)", ["sentinel", "facet"].includes(await attr("data-design")));
+    await page.evaluate(() => localStorage.setItem("tophcomm-design", "not-a-design"));
+    await page.goto(BASE + "/", { waitUntil: "domcontentloaded" });
+    check("invalid stored design is ignored", (await attr("data-design")) === "facet");
+
+    // Light theme + concept keeps the hero dark-scoped
+    await page.goto(BASE + "/?design=navygold", { waitUntil: "domcontentloaded" });
+    await page.evaluate(() => localStorage.setItem("tophcomm-theme", "light"));
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForSelector("h1");
+    const lightPage = await page.evaluate(() => {
+      const l = (el) => { const c = getComputedStyle(el).backgroundColor.match(/\d+/g).map(Number); return (c[0] + c[1] + c[2]) / 3; };
+      return { body: l(document.body), hero: l(document.querySelector("section[data-theme='dark']")) };
+    });
+    check("navygold light: page is light while the hero stays dark", lightPage.body > 200 && lightPage.hero < 60, JSON.stringify(lightPage));
+    await ctx.close();
+  }
+
   console.log(`\n${pass} passed, ${fail} failed`);
   await browser.close();
   process.exit(fail ? 1 : 0);

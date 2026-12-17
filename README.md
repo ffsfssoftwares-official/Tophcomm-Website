@@ -22,9 +22,17 @@ Tagline: *Integrated Innovation. Smart Solutions.*
 
 ## Facet theme (dark default, light optional)
 
-The interface follows the Facet design language: smoked-glass surfaces on #050507, soft lavender accent, light pill buttons that turn green on hover, Inter type (self-hosted). **Dark is the default.** A sun/moon button in the navbar (and the mobile menu) switches to the light theme; the choice is stored in `localStorage` (`tophcomm-theme`) and applied before first paint by `public/theme-init.js`, an external script so the strict CSP needs no inline script. Storage being blocked only means the choice lasts for the current visit. The home hero stays dark in both themes because it sits on the 3D scene.
+The interface follows the Facet design language: smoked-glass surfaces on #050507, soft lavender accent, light pill buttons that turn green on hover, Inter type (self-hosted). **Dark is the default.** A sun/moon button in the navbar (and the mobile menu) switches to the light theme; the choice is stored in `localStorage` (`tophcomm-theme`) and applied before first paint by `src/lib/theme-init.js`, inlined into `index.html` and allowed in the CSP by its sha256 hash (never `'unsafe-inline'`). Storage being blocked only means the choice lasts for the current visit. The home hero stays dark in both themes because it sits on the 3D scene.
 
 Tokens live in `src/styles/index.css` (`:root` / `[data-theme="dark"]` and `[data-theme="light"]`). Add new colours as tokens, never as hard-coded values, so both themes keep working.
+
+## Design lab (choose the final design)
+
+The site ships four design concepts, each with a dark and a light theme: **Facet Glass** (default), **Sentinel Green**, **Navy and Gold** and **Ink and Paper**. While the site is not live, a floating **Design** button (bottom left) previews any concept across every page, and `/design-lab` compares them side by side. `?design=navygold` on any URL previews a concept and remembers it in that browser.
+
+To make a concept final, set the Actions variable `VITE_DESIGN` (for example `navygold`) and deploy. Visitors then always get that concept: the picker, the lab and the `?design=` parameter are switched off once `VITE_SITE_LIVE=true` (set `VITE_DESIGN_LAB=true` to keep them on a private preview). An unknown `VITE_DESIGN` fails the build.
+
+Each concept is a block of colour tokens in `src/styles/index.css` (`[data-design="..."]`), so adding or tuning one never touches components. The id list lives in `src/lib/design-ids.ts`. `node qa/designs.cjs` (with `npm run build` and a preview running) checks every concept, in both themes, on 11 pages for accessibility, overflow and console errors.
 
 ## Pages
 
@@ -57,7 +65,7 @@ Full runbook: [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md). In short:
 
 ```bash
 npm run build      # the browser suites test the production build
-npm test           # Worker behaviour tests (19) + browser tests (73, including the theme switch, the not-live noindex gate and the glass glow) + 34-route crawl with axe accessibility checks in both the dark and the light theme
+npm test           # Worker behaviour tests (19) + browser tests (89, including the design lab, the theme switch, the not-live noindex gate and the glass glow) + 34-route crawl with axe accessibility checks in both the dark and the light theme
 ```
 
 `npm test` serves `dist/` itself and stops the server afterwards, on Windows, macOS and Linux. First time only: `npx playwright install chromium`. The same suite runs in CI on every pull request (`.github/workflows/qa.yml`).

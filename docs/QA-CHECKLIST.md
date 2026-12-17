@@ -67,6 +67,12 @@ npm test
 
 Output (screenshots, crawl JSON) goes to `qa/.out/`, which is git-ignored.
 
+## Design lab (four concepts x two themes)
+
+- Browser suite: 89 checks, including the design lab route, concept switching, persistence, `?design=` validation, invalid stored values, theme-color follows the concept, and the hero staying dark in a light page.
+- `node qa/designs.cjs`: 4 designs x 2 themes x 11 routes = 88 page states, accessibility (axe, WCAG 2.1 AA), overflow and console errors, all clean.
+- Live-mode build (`VITE_SITE_LIVE=true VITE_DESIGN=navygold`): the design is fixed, `?design=` and stored choices are ignored, `/design-lab` is a 404, no picker or footer link, and the theme-script hash is unchanged by the environment variables.
+
 ## Facet standalone page (`standalone/tophcomm-facet.html`)
 
 Checked in headless Chromium with software WebGL: 20 interaction checks pass (rest state, hover lift of exactly one shard, shatter to the definitions view, Back and Escape reassembly, selectable text, theme switch and persistence, no console problems). Reviewed visually at 1440 px dark and light, 390 px phone (including the definitions view and the Back sliver), and the reduced-motion fallback. **Not verified:** real GPU frame rate, Safari and Firefox, and the CDN fetch of three.js and Inter on a live connection (the test rig served both from local copies of the same pinned versions).

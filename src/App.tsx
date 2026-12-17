@@ -22,6 +22,7 @@ const Security = lazy(() => import("@/pages/Security"));
 const Privacy = lazy(() => import("@/pages/Privacy"));
 const Terms = lazy(() => import("@/pages/Terms"));
 const Cookies = lazy(() => import("@/pages/Cookies"));
+const DesignLab = lazy(() => import("@/pages/DesignLab"));
 const NotFound = lazy(() => import("@/pages/NotFound"));
 
 export default function App() {
@@ -47,6 +48,7 @@ export default function App() {
         <Route path="privacy" element={<Privacy />} />
         <Route path="terms" element={<Terms />} />
         <Route path="cookies" element={<Cookies />} />
+        <Route path="design-lab" element={<DesignLab />} />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>

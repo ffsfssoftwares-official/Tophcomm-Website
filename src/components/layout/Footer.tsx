@@ -2,10 +2,12 @@ import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { FOOTER_GROUPS, SITE } from "@/config";
 import { Logo } from "@/components/layout/Logo";
+import { useDesign } from "@/context/DesignContext";
 // The signup form pulls in the validation library, so it loads only when the footer is about to be seen.
 const NewsletterForm = lazy(() => import("@/components/forms/NewsletterForm").then((m) => ({ default: m.NewsletterForm })));
 
 export function Footer() {
+  const { lab } = useDesign();
   const [armed, setArmed] = useState(false);
   const [near, setNear] = useState(false);
   const slot = useRef<HTMLDivElement>(null);
@@ -92,6 +94,13 @@ export function Footer() {
         <div className="mt-14 flex flex-col gap-4 border-t border-border pt-6 text-xs font-light text-muted-foreground md:flex-row md:items-center md:justify-between">
           <p>© {SITE.year} {SITE.legalCredit}. All rights reserved.</p>
           <ul className="flex flex-wrap items-center gap-x-5 gap-y-2">
+            {lab && (
+              <li>
+                <Link to="/design-lab" className="transition-colors hover:text-foreground">
+                  Design lab
+                </Link>
+              </li>
+            )}
             <li>
               <a href={`mailto:${SITE.emails.hello}`} className="transition-colors hover:text-foreground">
                 {SITE.emails.hello}

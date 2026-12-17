@@ -43,6 +43,8 @@ npx wrangler deploy
 | `VITE_FORMS_ENDPOINT` | `https://forms.tophcomm.systems` |
 | `VITE_CAL_LINK` | your Cal.com `username/slug` |
 | `VITE_CF_ANALYTICS_TOKEN` | optional |
+| `VITE_DESIGN` | the final design concept: `facet`, `sentinel`, `navygold` or `paper`. Choose it in the design lab (`/design-lab` on the preview), then set it here |
+| `VITE_DESIGN_LAB` | optional: `true` keeps the design lab and picker on after go-live (private previews only) |
 | `VITE_SITE_LIVE` | leave **unset** until step 6 |
 | `LAUNCH_STRICT` | leave unset until step 6 |
 
@@ -52,7 +54,7 @@ Replace sample copy in `src/data/*.ts` (delete each `SAMPLE` header comment once
 
 ## 5. Preview in private
 
-Deploy with `VITE_SITE_LIVE` unset. Every page carries `noindex` and `robots.txt` disallows everything, so the live URL can be reviewed safely. Check the contact, quote and newsletter forms end to end, the headers (`docs/cloudflare-headers.md`, including the theme-script hash), and the Lighthouse workflow.
+Deploy with `VITE_SITE_LIVE` unset. Every page carries `noindex` and `robots.txt` disallows everything, so the live URL can be reviewed safely. Open `/design-lab`, compare the four concepts in both themes and settle on one (set `VITE_DESIGN`). Check the contact, quote and newsletter forms end to end, the headers (`docs/cloudflare-headers.md`, including the theme-script hash), and the Lighthouse workflow.
 
 ## 6. Go live
 
