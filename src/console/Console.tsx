@@ -18,6 +18,7 @@ import { VersionsModule } from "./VersionsModule";
 import { Card, Panel } from "./ui";
 
 type ModuleId = "overview" | "design" | "content" | "partners" | "site" | "integrations" | "media" | "versions";
+const BACKUP_KEY = "tophcomm-console-unsaved";
 const MODULES: { id: ModuleId; label: string }[] = [
   { id: "overview", label: "Overview" },
   { id: "design", label: "Design studio" },
@@ -91,8 +92,17 @@ function Workspace({ initial }: { initial: ConsoleState }) {
   const [issues, setIssues] = useState<Issue[]>([]);
   const [module, setModule] = useState<ModuleId>("overview");
   const [busy, setBusy] = useState(false);
+  const [signedOut, setSignedOut] = useState(false);
   const [note, setNote] = useState<{ text: string; tone: "ok" | "error" } | null>(null);
   const mainRef = useRef<HTMLElement | null>(null);
+  const [recover, setRecover] = useState<SiteConfig | null>(() => {
+    try {
+      const raw = sessionStorage.getItem(BACKUP_KEY);
+      if (!raw) return null;
+      const c = sanitizeConfig(JSON.parse(raw)).config;
+      return JSON.stringify(c) !== JSON.stringify(initial.draft) ? c : null;
+    } catch { return null; }
+  });
 
   const dirty = useMemo(() => JSON.stringify(draft) !== savedJson, [draft, savedJson]);
   const unpublished = useMemo(() => JSON.stringify({ ...draft, version: 0, updatedAt: "" }) !== JSON.stringify({ ...published, version: 0, updatedAt: "" }), [draft, published]);
@@ -103,6 +113,15 @@ function Workspace({ initial }: { initial: ConsoleState }) {
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
+
+  // Keep unsaved edits for this browser tab, so a reload or an expired sign-in does not lose them.
+  useEffect(() => {
+    if (recover) return;
+    try {
+      if (dirty) sessionStorage.setItem(BACKUP_KEY, JSON.stringify(draft));
+      else sessionStorage.removeItem(BACKUP_KEY);
+    } catch { /* storage can be blocked */ }
+  }, [draft, dirty, recover]);
 
   const notify = useCallback((text: string, tone: "ok" | "error" = "ok") => setNote({ text, tone }), []);
   const patch = useCallback((fn: (d: SiteConfig) => void) => setDraft((cur) => { const n = structuredClone(cur); fn(n); return n; }), []);
@@ -131,7 +150,8 @@ function Workspace({ initial }: { initial: ConsoleState }) {
     setBusy(true);
     const r = await saveDraft(draft);
     setBusy(false);
-    if (!r.ok) { notify(r.message, "error"); return false; }
+    if (!r.ok) { notify(r.message, "error"); setSignedOut(/signed out/i.test(r.message)); return false; }
+    setSignedOut(false);
     setDraft(r.draft); setSavedJson(JSON.stringify(r.draft)); setIssues(r.issues);
     notify(r.issues.length ? `Draft saved. ${r.issues.length} value${r.issues.length === 1 ? " was" : "s were"} not accepted, see Overview.` : "Draft saved.", r.issues.length ? "error" : "ok");
     return true;
@@ -199,6 +219,7 @@ function Workspace({ initial }: { initial: ConsoleState }) {
               <span role="status" className={`text-xs ${note?.tone === "error" ? "text-destructive" : "text-muted-foreground"}`}>
                 {note?.text ?? (dirty ? "Unsaved changes" : unpublished ? "Draft not published" : "Everything is published")}
               </span>
+              {signedOut && <a href={loginUrl()} target="_blank" rel="noopener noreferrer" className="text-xs underline underline-offset-4">Sign in again (new tab)</a>}
               <ThemeToggle />
               <Button type="button" variant="outline" size="sm" onClick={preview} disabled={busy}>Preview draft</Button>
               <Button type="button" variant="outline" size="sm" onClick={save} disabled={busy || !dirty}>Save draft</Button>
@@ -214,6 +235,15 @@ function Workspace({ initial }: { initial: ConsoleState }) {
           </nav>
         </header>
         <main ref={mainRef} tabIndex={-1} className="mx-auto max-w-5xl px-4 py-8 outline-none md:px-6">
+          {recover && (
+            <div role="alert" className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-secondary px-4 py-3 text-sm">
+              <span>You have unsaved edits from earlier in this tab. Restore them?</span>
+              <span className="flex gap-2">
+                <Button type="button" size="sm" onClick={() => { setDraft({ ...recover, version: draft.version, updatedAt: draft.updatedAt }); setRecover(null); }}>Restore edits</Button>
+                <Button type="button" size="sm" variant="outline" onClick={() => { try { sessionStorage.removeItem(BACKUP_KEY); } catch { /* ignore */ } setRecover(null); }}>Discard</Button>
+              </span>
+            </div>
+          )}
           {module === "overview" && <Overview issues={issues} published={published} draft={draft} unpublished={unpublished} go={go} />}
           {module === "design" && <DesignModule />}
           {module === "content" && <ContentModule />}

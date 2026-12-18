@@ -320,6 +320,27 @@ const fullConfig = () => {
     await ctx.close();
   }
 
+  // ---------- H2. Unsaved edits survive a reload; expired sign-in offers a way back
+  {
+    const { ctx, st } = await mk({ published: blank() });
+    const p = await ctx.newPage();
+    await p.goto(BASE + "/console", { waitUntil: "networkidle" });
+    await p.waitForSelector("text=Overview");
+    await nav(p, "Site and contact").click();
+    await p.getByLabel("Message", { exact: true }).fill("Recovered notice text");
+    await p.waitForTimeout(300);
+    await p.reload({ waitUntil: "networkidle" });
+    await p.waitForSelector("text=You have unsaved edits");
+    await p.getByRole("button", { name: "Restore edits" }).click();
+    await nav(p, "Site and contact").click();
+    check("console: unsaved edits are offered back after a reload and restore intact", await p.getByLabel("Message", { exact: true }).inputValue() === "Recovered notice text");
+    st.mode = "signed-out";
+    await p.getByRole("button", { name: "Save draft" }).click();
+    await p.waitForSelector("text=You are signed out");
+    check("console: a failed save keeps the edits and offers to sign in again", await p.getByRole("link", { name: /Sign in again/ }).count() === 1 && await p.getByLabel("Message", { exact: true }).inputValue() === "Recovered notice text");
+    await ctx.close();
+  }
+
   // ---------- I. Console on a phone
   {
     const { ctx } = await mk({}, { viewport: { width: 390, height: 844 } });
