@@ -28,6 +28,7 @@ export function Navbar() {
   return (
     <nav
       aria-label="Primary"
+      style={{ top: "var(--announce-h, 0px)" }}
       data-theme={overHero ? "dark" : undefined}
       className={cn(
         "fixed left-0 right-0 top-0 z-50 flex items-center justify-between px-6 py-5 transition-all duration-300 sm:px-8 xl:px-10 2xl:px-16",

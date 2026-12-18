@@ -4,9 +4,10 @@ import { Helmet } from "react-helmet-async";
 import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/layout/Logo";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import type { Issue, SiteConfig } from "../../shared/site-config";
+import { sanitizeConfig, type Issue, type SiteConfig } from "../../shared/site-config";
 import { deleteImage, loadState, loginUrl, publish, rollback, saveDraft, uploadImage, type ConsoleState, type LoadResult, type MediaItem } from "./api";
 import { Ctx } from "./ctx";
+import { changedSections } from "./diff";
 import { DesignModule } from "./DesignModule";
 import { ContentModule } from "./ContentModule";
 import { PartnersModule } from "./PartnersModule";
@@ -86,6 +87,7 @@ function Workspace({ initial }: { initial: ConsoleState }) {
   const [published, setPublished] = useState(initial.published);
   const [history, setHistory] = useState(initial.history);
   const [media, setMedia] = useState<MediaItem[]>(initial.media);
+  const [activity, setActivity] = useState(initial.activity);
   const [issues, setIssues] = useState<Issue[]>([]);
   const [module, setModule] = useState<ModuleId>("overview");
   const [busy, setBusy] = useState(false);
@@ -108,7 +110,7 @@ function Workspace({ initial }: { initial: ConsoleState }) {
   const refresh = useCallback(async () => {
     const r = await loadState();
     if (r.kind !== "ok") return notify("Could not refresh. Sign in again.", "error");
-    setPublished(r.state.published); setHistory(r.state.history); setMedia(r.state.media);
+    setPublished(r.state.published); setHistory(r.state.history); setMedia(r.state.media); setActivity(r.state.activity);
     return r.state;
   }, [notify]);
 
@@ -136,7 +138,9 @@ function Workspace({ initial }: { initial: ConsoleState }) {
   };
 
   const doPublish = async () => {
-    if (!window.confirm("Publish the draft? Visitors see it within a minute.")) return;
+    const parts = changedSections(draft, published);
+    const list = parts.length ? `\n\nChanges:\n- ${parts.join("\n- ")}` : "";
+    if (!window.confirm(`Publish the draft? Visitors see it within a minute.${list}`)) return;
     if (dirty && !(await save())) return;
     setBusy(true);
     const r = await publish();
@@ -158,6 +162,26 @@ function Workspace({ initial }: { initial: ConsoleState }) {
   const preview = async () => {
     if (dirty && !(await save())) return;
     window.open("/?preview=draft", "_blank", "noopener");
+  };
+
+  const saveRef = useRef(save);
+  saveRef.current = save;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        void saveRef.current();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const importConfig = (raw: unknown) => {
+    const { config, issues: found } = sanitizeConfig(raw);
+    setDraft({ ...config, version: draft.version, updatedAt: draft.updatedAt });
+    setIssues(found);
+    notify(found.length ? `Imported. ${found.length} value(s) were not accepted.` : "Imported into the draft. Review, then save.", found.length ? "error" : "ok");
   };
 
   const ctx = useMemo(() => ({ draft, patch, media, upload, removeMedia, notify }), [draft, patch, media, upload, removeMedia, notify]);
@@ -190,21 +214,22 @@ function Workspace({ initial }: { initial: ConsoleState }) {
           </nav>
         </header>
         <main ref={mainRef} tabIndex={-1} className="mx-auto max-w-5xl px-4 py-8 outline-none md:px-6">
-          {module === "overview" && <Overview issues={issues} published={published} unpublished={unpublished} go={go} />}
+          {module === "overview" && <Overview issues={issues} published={published} draft={draft} unpublished={unpublished} go={go} />}
           {module === "design" && <DesignModule />}
           {module === "content" && <ContentModule />}
           {module === "partners" && <PartnersModule />}
           {module === "site" && <SiteModule />}
           {module === "integrations" && <IntegrationsModule />}
           {module === "media" && <MediaModule />}
-          {module === "versions" && <VersionsModule history={history} onRollback={doRollback} busy={busy} />}
+          {module === "versions" && <VersionsModule history={history} activity={activity} draft={draft} onImport={importConfig} onRollback={doRollback} busy={busy} />}
         </main>
       </div>
     </Ctx.Provider>
   );
 }
 
-function Overview({ issues, published, unpublished, go }: { issues: Issue[]; published: SiteConfig; unpublished: boolean; go: (m: ModuleId) => void }) {
+function Overview({ issues, published, draft, unpublished, go }: { issues: Issue[]; published: SiteConfig; draft: SiteConfig; unpublished: boolean; go: (m: ModuleId) => void }) {
+  const changes = changedSections(draft, published);
   const tiles: { id: ModuleId; title: string; text: string }[] = [
     { id: "design", title: "Design studio", text: "Concept, theme, corners, glow and the home 3D scene." },
     { id: "content", title: "Content", text: "Show, hide and reword services, products, solutions, insights and the team." },
@@ -215,7 +240,7 @@ function Overview({ issues, published, unpublished, go }: { issues: Issue[]; pub
   ];
   return (
     <Panel title="Overview" lead={published.version ? `Live: version ${published.version}, published ${new Date(published.updatedAt).toLocaleString()}.` : "Nothing published from the console yet. The site shows its built-in content."}>
-      {unpublished && <p role="status" className="rounded-md border border-border bg-secondary px-4 py-3 text-sm text-foreground">You have draft changes that visitors cannot see yet. Use Preview draft to check them, then Publish.</p>}
+      {unpublished && <p role="status" className="rounded-md border border-border bg-secondary px-4 py-3 text-sm text-foreground">You have draft changes that visitors cannot see yet{changes.length ? `: ${changes.join(", ")}` : ""}. Use Preview draft to check them, then Publish. Ctrl+S saves the draft.</p>}
       {issues.length > 0 && (
         <Card>
           <h2 className="text-base font-semibold text-foreground">Values that were not accepted</h2>

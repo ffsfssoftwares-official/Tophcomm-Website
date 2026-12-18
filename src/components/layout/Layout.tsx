@@ -6,6 +6,7 @@ import { SearchDialog } from "@/components/SearchDialog";
 import { BookingDialog } from "@/components/BookingDialog";
 import { CompareBar } from "@/components/CompareBar";
 import { ConsentBanner } from "@/components/ConsentBanner";
+import { AnnouncementBar } from "@/components/AnnouncementBar";
 import { DesignSwitcher } from "@/components/DesignSwitcher";
 import { Skeleton } from "@/components/ui/form-controls";
 import { RouteErrorBoundary } from "@/components/RouteErrorBoundary";
@@ -53,6 +54,7 @@ export function Layout() {
       <a href="#main" className="skip-link">
         Skip to main content
       </a>
+      <AnnouncementBar />
       <Navbar />
       <main id="main" tabIndex={-1} className="outline-none">
         <RouteErrorBoundary resetKey={pathname}>

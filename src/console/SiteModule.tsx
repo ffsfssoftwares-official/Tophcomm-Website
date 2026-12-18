@@ -1,14 +1,24 @@
 import { SOCIAL_KEYS } from "../../shared/site-config";
 import { SITE_DEFAULTS } from "@/config";
 import { useConsole } from "./ctx";
-import { Card, Panel, TextField } from "./ui";
+import { Card, Panel, SelectField, TextField, Toggle } from "./ui";
 
 const SOCIAL_LABEL: Record<string, string> = { linkedin: "LinkedIn", facebook: "Facebook", youtube: "YouTube", github: "GitHub", x: "X", instagram: "Instagram", tiktok: "TikTok" };
 
 export function SiteModule() {
   const { draft, patch } = useConsole();
   return (
-    <Panel title="Site and contact" lead="Company details, public email addresses and social links shown across the site and in the footer.">
+    <Panel title="Site and contact" lead="Company details, public email addresses, social links and an optional site-wide notice.">
+      <Card>
+        <h2 className="text-base font-semibold text-foreground">Site notice</h2>
+        <Toggle label="Show a notice at the top of every page" checked={draft.announcement.enabled} onChange={(v) => patch((d) => { d.announcement.enabled = v; })} hint="Visitors can dismiss it. It is never shown in the console." />
+        <TextField label="Message" value={draft.announcement.text} max={160} onChange={(v) => patch((d) => { d.announcement.text = v; })} hint="Up to 160 characters." />
+        <div className="grid gap-4 md:grid-cols-3">
+          <TextField label="Link text (optional)" value={draft.announcement.linkLabel} max={40} onChange={(v) => patch((d) => { d.announcement.linkLabel = v; })} />
+          <TextField label="Link (optional)" value={draft.announcement.url} placeholder="https://" onChange={(v) => patch((d) => { d.announcement.url = v.trim(); })} />
+          <SelectField label="Style" value={draft.announcement.tone} onChange={(v) => patch((d) => { d.announcement.tone = v; })} options={[{ value: "info", label: "Neutral" }, { value: "success", label: "Brand" }, { value: "warning", label: "Attention" }]} />
+        </div>
+      </Card>
       <Card>
         <h2 className="text-base font-semibold text-foreground">Company</h2>
         <div className="grid gap-4 md:grid-cols-2">

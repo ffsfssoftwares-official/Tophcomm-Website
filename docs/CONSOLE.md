@@ -2,6 +2,8 @@
 
 Everything marked editable in the hand-off is changed in the console at **https://tophcomm.systems/console**. Changes go to a draft, you preview them, then publish. Visitors see a published change within about a minute. The last 20 versions are kept and any can be restored.
 
+Tips: Ctrl+S (Cmd+S on Mac) saves the draft. Publish lists what changed before it asks you to confirm. The content list has a search box.
+
 ## What you can change
 
 | Module | Controls |
@@ -9,10 +11,10 @@ Everything marked editable in the hand-off is changed in the console at **https:
 | Design studio | Design concept (Facet Glass, Sentinel Green, Navy and Gold, Ink and Paper), default theme (dark, light or the visitor's device), corner style, cursor glow, the home 3D scene link. A visitor's own theme choice always wins. |
 | Content | Show or hide, and reword, every service, product, solution, insight and team member. Add team members and photos. A blank field keeps the original wording. |
 | Partners | "To be announced" tiles until you switch to "The partners listed below". Each partner has a name, link, caption and an uploaded logo or photo. |
-| Site and contact | Legal name, registration number, phone, address, the five public email addresses, seven social links. |
+| Site and contact | A site-wide notice bar (message, optional link, style, dismissible), legal name, registration number, phone, address, the five public email addresses, seven social links. |
 | Integrations | Turnstile site key, Cal.com link, Cloudflare Web Analytics token, Google Analytics 4 id. |
 | Media library | Upload, view and delete logos and photos (PNG, JPEG, WebP, 1.5 MB each, 60 in all). |
-| Versions | Publish history and restore. |
+| Versions | Publish history and restore, a recent-activity log (who saved, published, restored or uploaded, and when), and a settings backup: download the draft as a JSON file or import one. Imports are validated and only reach visitors after you publish. |
 
 Not editable in the console yet (code change): typefaces, page layouts, new colour palettes, adding new pages.
 

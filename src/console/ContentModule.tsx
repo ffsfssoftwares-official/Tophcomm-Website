@@ -14,8 +14,10 @@ export function ContentModule() {
   const { draft, patch } = useConsole();
   const [tab, setTab] = useState<CollectionKey>("services");
   const [open, setOpen] = useState<string>("");
-  const items = pristineItems(tab);
+  const [q, setQ] = useState("");
   const titleField = TITLE_FIELD[tab];
+  const needle = q.trim().toLowerCase();
+  const items = pristineItems(tab).filter((it) => !needle || `${it[titleField]} ${it.slug}`.toLowerCase().includes(needle));
 
   return (
     <Panel title="Content" lead="Show or hide each item and rewrite its wording. A blank field keeps the original text. Hidden items disappear from pages, menus and search.">
@@ -27,6 +29,8 @@ export function ContentModule() {
         ))}
       </div>
 
+      <TextField label="Find an item" value={q} onChange={setQ} placeholder="Type part of a name" />
+      {items.length === 0 && <p role="status" className="text-sm font-light text-muted-foreground">Nothing matches “{q}”.</p>}
       <ul className="space-y-3">
         {items.map((it) => {
           const key = `${tab}:${it.slug}`;

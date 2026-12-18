@@ -8,7 +8,7 @@ let pass = 0, fail = 0;
 const check = (name, ok, detail = "") => { console.log((ok ? "PASS  " : "FAIL  ") + name + (detail ? "  | " + detail : "")); ok ? pass++ : fail++; };
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
 const MEDIA_ID = "a1b2c3d4e5f6a1b2c3d4e5f6";
-const blank = () => ({ version: 0, updatedAt: "", design: { concept: "", defaultTheme: "dark", radius: "concept", glow: true }, hero: { splineUrl: "" }, company: { legalName: "", registration: "", phone: "", address: "" }, emails: { hello: "", sales: "", support: "", security: "", privacy: "" }, social: {}, integrations: { turnstileSiteKey: "", calLink: "", cfAnalyticsToken: "", ga4Id: "" }, partners: { mode: "tba", items: [] }, content: { hidden: [], overrides: {}, photos: {}, extraTeam: [] } });
+const blank = () => ({ version: 0, updatedAt: "", design: { concept: "", defaultTheme: "dark", radius: "concept", glow: true }, hero: { splineUrl: "" }, company: { legalName: "", registration: "", phone: "", address: "" }, emails: { hello: "", sales: "", support: "", security: "", privacy: "" }, social: {}, integrations: { turnstileSiteKey: "", calLink: "", cfAnalyticsToken: "", ga4Id: "" }, announcement: { enabled: false, text: "", linkLabel: "", url: "", tone: "info" }, partners: { mode: "tba", items: [] }, content: { hidden: [], overrides: {}, photos: {}, extraTeam: [] } });
 
 /** In-memory fake of the Worker API. mode: ok | signed-out | not-configured */
 function fakeWorker(ctx, init = {}) {
@@ -29,7 +29,7 @@ function fakeWorker(ctx, init = {}) {
       st.calls.push({ m, path, consoleHeader: req.headers()["x-console"], body: req.postData() && !String(req.headers()["content-type"]).startsWith("image") ? req.postData() : null });
       if (st.mode === "not-configured") return json(503, { ok: false, error: "access_not_configured" });
       if (st.mode === "signed-out") return json(401, { ok: false, error: "unauthorized" });
-      if (path === "/api/admin/state") return json(200, { ok: true, me: "ffs.fssoftwares@gmail.com", draft: st.draft, published: st.published, history: st.history, media: st.media });
+      if (path === "/api/admin/state") return json(200, { ok: true, me: "ffs.fssoftwares@gmail.com", draft: st.draft, published: st.published, history: st.history, media: st.media, activity: [{ at: new Date().toISOString(), by: "ffs.fssoftwares@gmail.com", action: "published", detail: "version 1" }] });
       if (path === "/api/admin/draft" && m === "PUT") { st.draft = JSON.parse(req.postData()); return json(200, { ok: true, draft: st.draft, issues: st.issues || [] }); }
       if (path === "/api/admin/publish") { const v = (st.history[0]?.version || 0) + 1; st.published = { ...st.draft, version: v, updatedAt: new Date().toISOString() }; st.history.unshift({ version: v, at: st.published.updatedAt, by: "ffs.fssoftwares@gmail.com" }); return json(200, { ok: true, version: v }); }
       if (path === "/api/admin/rollback") { const v = (st.history[0]?.version || 0) + 1; st.history.unshift({ version: v, at: new Date().toISOString(), by: "x" }); return json(200, { ok: true, version: v }); }
@@ -111,6 +111,24 @@ const fullConfig = () => {
     await p2.goto(BASE + "/", { waitUntil: "domcontentloaded" });
     const early = await p2.evaluate(() => document.documentElement.dataset.design);
     check("cache: last config applies at first paint, Worker offline", early === "navygold", early);
+    await ctx.close();
+  }
+
+  // ---------- B2. Site notice
+  {
+    const c = blank(); c.announcement = { enabled: true, text: "Office closed 24 to 26 December.", linkLabel: "Details", url: "https://example.com/notice", tone: "info" };
+    const { ctx } = await mk({ published: c });
+    const p = await ctx.newPage();
+    await p.goto(BASE + "/", { waitUntil: "networkidle" }); await p.waitForTimeout(500);
+    const bar = p.getByRole("region", { name: "Site notice" });
+    check("notice: shows the message and link", await bar.count() === 1 && (await bar.innerText()).includes("Office closed") && await bar.locator('a[href="https://example.com/notice"]').count() === 1);
+    const geo = await p.evaluate(() => { const b = document.querySelector('[aria-label="Site notice"]').getBoundingClientRect(); const n = document.querySelector('nav[aria-label="Primary"]').getBoundingClientRect(); return { barBottom: Math.round(b.bottom), navTop: Math.round(n.top) }; });
+    check("notice: navbar sits below it, no overlap", geo.navTop >= geo.barBottom - 1, JSON.stringify(geo));
+    await p.getByRole("button", { name: "Dismiss notice" }).click();
+    await p.waitForTimeout(700);
+    check("notice: dismiss hides it and frees the navbar", await bar.count() === 0 && await p.evaluate(() => document.querySelector('nav[aria-label="Primary"]').getBoundingClientRect().top) === 0);
+    await p.reload({ waitUntil: "networkidle" });
+    check("notice: dismissal lasts for the session", await p.getByRole("region", { name: "Site notice" }).count() === 0);
     await ctx.close();
   }
 
@@ -235,6 +253,9 @@ const fullConfig = () => {
 
     await nav(p, "Content").click();
     await p.getByRole("tab", { name: "Products" }).click();
+    await p.getByLabel("Find an item").fill("inven");
+    check("console: content search narrows the list", await p.locator("main ul > li").count() === 1);
+    await p.getByLabel("Find an item").fill("");
     await p.getByRole("checkbox", { name: /^Inventory/ }).uncheck();
     await p.getByRole("tab", { name: "Team" }).click();
     await p.getByRole("button", { name: "Add a team member" }).click();
@@ -260,6 +281,18 @@ const fullConfig = () => {
     check("console: publish saves the draft first and sends X-Console", pub && pub.consoleHeader === "1" && st.published.partners.items[0].name === "Console Partner" && st.published.content.hidden.includes("products:fs-inventory") && st.published.integrations.calLink === "tophcomm/intro");
 
     await nav(p, "Versions").click();
+    check("console: activity feed is listed", (await text(p)).includes("Recent activity") && (await text(p)).includes("Published"));
+    const [dl] = await Promise.all([p.waitForEvent("download"), p.getByRole("button", { name: "Download settings" }).click()]);
+    const exported = JSON.parse(fs.readFileSync(await dl.path(), "utf8"));
+    check("console: backup download is the current draft as JSON", exported.partners?.items?.[0]?.name === "Console Partner" && exported.integrations.calLink === "tophcomm/intro");
+    await p.getByLabel("Import settings file").setInputFiles({ name: "x.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ design: { concept: "paper" }, social: { facebook: "javascript:alert(1)" }, announcement: { enabled: true, text: "Imported notice" } })) });
+    await p.waitForSelector("text=Imported.");
+    check("console: import is sanitised and lands in the draft only", (await text(p)).includes("not accepted") || (await text(p)).includes("Unsaved changes"));
+    await p.keyboard.press("Control+s");
+    await p.waitForSelector("text=Draft saved");
+    const lastPut = [...st.calls].reverse().find((c) => c.m === "PUT");
+    const imp = JSON.parse(lastPut.body);
+    check("console: Ctrl+S saves the draft; hostile import values are gone", imp.design.concept === "paper" && !imp.social.facebook && imp.announcement.text === "Imported notice");
     check("console: published version appears as Live", (await text(p)).includes("Version 1") && (await text(p)).includes("Live"));
 
     const [prev] = await Promise.all([ctx.waitForEvent("page"), (async () => { await p.getByRole("button", { name: "Preview draft" }).click(); })()]);

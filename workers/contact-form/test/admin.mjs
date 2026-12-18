@@ -146,6 +146,17 @@ check("path tricks on the media route do not reach admin data", r.status === 404
 r = await call("DELETE", `/api/admin/media/${id}`, { jwt: good });
 check("delete image", r.status === 200 && (await worker.fetch(new Request(`https://forms.tophcomm.systems/api/media/${id}`), env)).status === 404);
 
+// ---- activity log and announcement ----
+r = await call("GET", "/api/admin/state", { jwt: good });
+st = await J(r);
+check("activity log records admin actions, newest first, with who did it", Array.isArray(st.activity) && st.activity.length >= 3 && st.activity[0].action === "image_deleted" && st.activity.every((a) => a.by && a.at));
+r = await call("PUT", "/api/admin/draft", { jwt: good, body: JSON.stringify({ announcement: { enabled: true, text: "Hello <b>x</b>", url: "javascript:alert(1)", tone: "evil" } }) });
+let ann = (await J(r)).draft.announcement;
+check("announcement: text kept as text, bad link and tone dropped", ann.enabled === true && ann.url === "" && ann.tone === "info" && ann.text.includes("<b>"));
+r = await call("PUT", "/api/admin/draft", { jwt: good, body: JSON.stringify({ announcement: { enabled: true, text: "" } }) });
+const j2 = await J(r);
+check("announcement: cannot be switched on with no message", j2.draft.announcement.enabled === false && j2.issues.some((i) => i.path === "announcement.text"));
+
 // ---- routing keeps the form endpoint intact ----
 r = await worker.fetch(new Request("https://forms.tophcomm.systems/api/nope"), env);
 check("unknown /api path -> 404", r.status === 404);

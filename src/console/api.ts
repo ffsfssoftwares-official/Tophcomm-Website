@@ -3,7 +3,8 @@ import { sanitizeConfig, type Issue, type SiteConfig } from "../../shared/site-c
 
 export interface MediaItem { id: string; type: string; size: number; name: string; at: string }
 export interface HistoryEntry { version: number; at: string; by: string }
-export interface ConsoleState { me: string; draft: SiteConfig; published: SiteConfig; history: HistoryEntry[]; media: MediaItem[] }
+export interface ActivityEntry { at: string; by: string; action: string; detail: string }
+export interface ConsoleState { me: string; draft: SiteConfig; published: SiteConfig; history: HistoryEntry[]; media: MediaItem[]; activity: ActivityEntry[] }
 
 export type LoadResult =
   | { kind: "ok"; state: ConsoleState }
@@ -43,6 +44,7 @@ export async function loadState(): Promise<LoadResult> {
       published: sanitizeConfig(json.published).config,
       history: Array.isArray(json.history) ? json.history : [],
       media: Array.isArray(json.media) ? json.media : [],
+      activity: Array.isArray(json.activity) ? json.activity.slice(0, 30) : [],
     },
   };
 }

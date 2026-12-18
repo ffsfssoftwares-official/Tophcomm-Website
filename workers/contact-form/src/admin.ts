@@ -59,6 +59,17 @@ async function readJson<T>(key: string, env: ApiEnv): Promise<T | null> {
 }
 
 interface HistoryEntry { version: number; at: string; by: string }
+interface AuditEntry { at: string; by: string; action: string; detail: string }
+const MAX_AUDIT = 100;
+
+/** Append-only activity log (newest first). Best effort: a failed log write never blocks the change itself. */
+async function audit(env: ApiEnv, by: string, action: string, detail = ""): Promise<void> {
+  try {
+    const log = (await readJson<AuditEntry[]>("cfg:audit", env)) ?? [];
+    log.unshift({ at: new Date().toISOString(), by: cleanText(by, 120), action, detail: cleanText(detail, 160) });
+    await env.FORMS_KV.put("cfg:audit", JSON.stringify(log.slice(0, MAX_AUDIT)));
+  } catch { /* ignore */ }
+}
 
 async function publishedConfig(env: ApiEnv): Promise<SiteConfig> {
   const raw = await readJson<unknown>("cfg:published", env);
@@ -143,7 +154,8 @@ export async function handleApi(request: Request, env: ApiEnv): Promise<Response
     const history = (await readJson<HistoryEntry[]>("cfg:history", env)) ?? [];
     const listed = await kv.list<{ type?: string; size?: number; name?: string; at?: string }>({ prefix: "media:", limit: MAX_MEDIA });
     const media = listed.keys.map((k) => ({ id: k.name.slice(6), type: k.metadata?.type ?? "", size: k.metadata?.size ?? 0, name: k.metadata?.name ?? "", at: k.metadata?.at ?? "" }));
-    return reply({ ok: true, me, draft, published, history, media }, 200, cors);
+    const activity = ((await readJson<AuditEntry[]>("cfg:audit", env)) ?? []).slice(0, 30);
+    return reply({ ok: true, me, draft, published, history, media, activity }, 200, cors);
   }
 
   if (request.method === "PUT" && url.pathname === "/api/admin/draft") {
@@ -153,6 +165,7 @@ export async function handleApi(request: Request, env: ApiEnv): Promise<Response
     try { parsed = JSON.parse(raw); } catch { return reply({ ok: false, error: "bad_json" }, 400, cors); }
     const { config, issues } = sanitizeConfig(parsed);
     await kv.put("cfg:draft", JSON.stringify(config));
+    await audit(env, me, "draft_saved", issues.length ? `${issues.length} value(s) rejected` : "");
     return reply({ ok: true, draft: config, issues }, 200, cors);
   }
 
@@ -180,6 +193,7 @@ export async function handleApi(request: Request, env: ApiEnv): Promise<Response
     for (const old of next.slice(MAX_HISTORY)) await kv.delete(`cfg:v:${old.version}`);
     await kv.put("cfg:history", JSON.stringify(next.slice(0, MAX_HISTORY)));
     if (typeof caches !== "undefined") await (caches as unknown as { default: Cache }).default.delete(new Request(`${url.origin}/api/config`));
+    await audit(env, me, url.pathname.endsWith("/rollback") ? "restored" : "published", `version ${version}`);
     return reply({ ok: true, version, published }, 200, cors);
   }
 
@@ -194,12 +208,14 @@ export async function handleApi(request: Request, env: ApiEnv): Promise<Response
     const id = randomId();
     const name = cleanText(decodeURIComponent(request.headers.get("X-File-Name") ?? "image"), 80) || "image";
     await kv.put(`media:${id}`, buf, { metadata: { type, size: buf.length, name, at: new Date().toISOString() } });
+    await audit(env, me, "image_uploaded", name);
     return reply({ ok: true, id }, 200, cors);
   }
 
   const del = request.method === "DELETE" ? /^\/api\/admin\/media\/([a-f0-9]{24})$/.exec(url.pathname) : null;
   if (del && MEDIA_RE.test(del[1])) {
     await kv.delete(`media:${del[1]}`);
+    await audit(env, me, "image_deleted", del[1]);
     return reply({ ok: true }, 200, cors);
   }
 

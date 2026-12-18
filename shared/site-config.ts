@@ -50,6 +50,8 @@ export interface SiteConfig {
   emails: { hello: string; sales: string; support: string; security: string; privacy: string };
   social: Partial<Record<SocialKey, string>>;
   integrations: { turnstileSiteKey: string; calLink: string; cfAnalyticsToken: string; ga4Id: string };
+  /** Optional site-wide notice at the top of every page. */
+  announcement: { enabled: boolean; text: string; linkLabel: string; url: string; tone: "info" | "success" | "warning" };
   partners: { mode: "tba" | "show"; items: Partner[] };
   content: {
     hidden: string[];
@@ -69,6 +71,7 @@ export const DEFAULT_CONFIG: SiteConfig = {
   emails: { hello: "", sales: "", support: "", security: "", privacy: "" },
   social: {},
   integrations: { turnstileSiteKey: "", calLink: "", cfAnalyticsToken: "", ga4Id: "" },
+  announcement: { enabled: false, text: "", linkLabel: "", url: "", tone: "info" },
   partners: { mode: "tba", items: [] },
   content: { hidden: [], overrides: {}, photos: {}, extraTeam: [] },
 };
@@ -175,6 +178,15 @@ export function sanitizeConfig(raw: unknown): { config: SiteConfig; issues: Issu
   out.integrations.calLink = pattern("integrations.calLink", i.calLink, CAL_RE, "Use the form username/event, for example tophcomm/discovery-call");
   out.integrations.cfAnalyticsToken = pattern("integrations.cfAnalyticsToken", i.cfAnalyticsToken, CF_TOKEN_RE, "Cloudflare Web Analytics token: 32 characters, a-f and 0-9");
   out.integrations.ga4Id = pattern("integrations.ga4Id", i.ga4Id, GA4_RE, "Google Analytics 4 measurement ID, like G-ABC123XYZ");
+
+  const an = obj(src.announcement);
+  out.announcement.text = cleanText(an.text, 160);
+  out.announcement.linkLabel = cleanText(an.linkLabel, 40);
+  out.announcement.url = url("announcement.url", an.url);
+  if (out.announcement.url && !out.announcement.linkLabel) out.announcement.linkLabel = "Learn more";
+  out.announcement.tone = pick("announcement.tone", an.tone, ["info", "success", "warning"], "info");
+  out.announcement.enabled = an.enabled === true && out.announcement.text.length > 0;
+  if (an.enabled === true && !out.announcement.text) bad("announcement.text", "Write the message before switching the notice on");
 
   const p = obj(src.partners);
   out.partners.mode = pick("partners.mode", p.mode, ["tba", "show"], "tba");
