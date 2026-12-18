@@ -98,7 +98,7 @@ The deploy workflow defaults `VITE_SITE_LIVE` to **true**, so a deploy is indexa
 
 ## Console
 
-`/console` edits the design, content, partners, contact details, integrations and media without a rebuild, behind Cloudflare Access. See [`docs/CONSOLE.md`](docs/CONSOLE.md). Cloudflare, email and GitHub setup: [`docs/CLOUDFLARE-SETUP.md`](docs/CLOUDFLARE-SETUP.md), [`docs/EMAIL.md`](docs/EMAIL.md), `scripts/github-publish.sh`.
+`/console` edits the design, content, partners, contact details, integrations and media without a rebuild, behind Cloudflare Access. See [`docs/CONSOLE.md`](docs/CONSOLE.md). Day-to-day running, renewals and incident steps: [`docs/OPERATIONS.md`](docs/OPERATIONS.md). Cloudflare, email and GitHub setup: [`docs/CLOUDFLARE-SETUP.md`](docs/CLOUDFLARE-SETUP.md), [`docs/EMAIL.md`](docs/EMAIL.md), `scripts/github-publish.sh`.
 
 
 Everything the site cannot know is listed in [`docs/CONTENT-TODO.md`](docs/CONTENT-TODO.md): your own Spline scene, real service/product/team copy and contact details, publishable proof (clients, case studies, metrics), clearance before naming any telecom partner, a code-signing decision, a Turnstile site key, a Cal.com link, a mail API key, higher-resolution logos, and legal review of the privacy, terms and cookies drafts. Proof sections stay hidden until real content exists. No clients, statistics or testimonials are invented.

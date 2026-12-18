@@ -49,6 +49,9 @@ jobs:
       - name: Build
         run: npm run build
 
+      - name: Security check of the built site
+        run: node scripts/security-check.mjs
+
       - name: Install Chromium for browser tests
         run: npx playwright install --with-deps chromium
 

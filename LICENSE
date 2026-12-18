@@ -1,0 +1,9 @@
+Copyright (c) 2026 Tophcomm Systems Inc. All rights reserved.
+
+This repository is public only so that it can be served by GitHub Pages' free tier.
+No licence to copy, modify, redistribute or reuse the source code, design, text, logos
+or other content is granted. Third-party components remain under their own licences
+(see package.json and the lock files). The Spline scene used on the home page is a
+third-party asset.
+
+Security reports: security@tophcomm.systems

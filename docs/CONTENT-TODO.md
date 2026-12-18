@@ -1,5 +1,7 @@
 # Content and configuration to confirm before public launch
 
+> **Update (2026-12-18):** the owner decided to go live with this sample copy and the template 3D scene. Everything below can now be changed **in the console** (`/console`, see `CONSOLE.md`) without a rebuild: wording, hiding items, team photos, partners, contact details, social links, integrations and the 3D scene link. The file paths listed are the built-in defaults.
+
 Everything below is **sample copy or a placeholder**. Nothing invented about clients, partners, results or statistics is published:
 those sections are built but hidden by flags in `src/config.ts` until you supply real content.
 
