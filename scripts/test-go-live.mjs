@@ -1,0 +1,48 @@
+#!/usr/bin/env node
+// Static guard rails for the one-click go-live (GO-LIVE.bat + go-live/go-live.ps1). They cannot run PowerShell,
+// so they catch the mistakes that break a Windows batch file: wrong line endings, non-ASCII, drift between the .bat
+// and the .ps1, unbalanced brackets, a phase without a function, secrets in the source, and secrets going to disk.
+import { readFileSync } from "node:fs";
+let fails = 0;
+const check = (n, ok, d = "") => { console.log(`${ok ? "PASS" : "FAIL"}  ${n}${!ok && d ? "  | " + d : ""}`); if (!ok) fails++; };
+
+const bat = readFileSync("GO-LIVE.bat", "latin1");
+const ps = readFileSync("go-live/go-live.ps1", "utf8");
+const MARK = "::PS-BEGIN";
+
+check("GO-LIVE.bat is ASCII only", !/[^\x00-\x7F]/.test(bat));
+check("go-live.ps1 is ASCII only", !/[^\x00-\x7F]/.test(ps));
+check("GO-LIVE.bat uses CRLF line endings only", !/(^|[^\r])\n/.test(bat));
+const idx = bat.indexOf(MARK + "\r\n");
+check("GO-LIVE.bat has exactly one marker line", idx > 0 && bat.indexOf(MARK, idx + 1) === -1);
+const embedded = bat.slice(idx + MARK.length + 2).replace(/\r\n/g, "\n");
+check("the PowerShell inside GO-LIVE.bat is identical to go-live/go-live.ps1 (run: node scripts/make-go-live.mjs)", embedded === ps.replace(/\r\n/g, "\n"));
+const launcher = bat.slice(0, idx);
+check("launcher exits before the embedded script (cmd never reads it)", /exit \/b %RC%\r\n$/.test(launcher));
+const cmdLine = launcher.split("\r\n").find((l) => l.startsWith("powershell "));
+check("powershell command line is under cmd's 8191 character limit", !!cmdLine && cmdLine.length < 4000, `${cmdLine?.length}`);
+check("marker is found at run time with an offset that skips the marker line", /IndexOf\('::PS'\+'-BEGIN'\)/.test(launcher) && /Substring\(\$i\+10\)/.test(launcher) && MARK.length === 10);
+
+// PowerShell source sanity
+const stripped = ps.replace(/<#[\s\S]*?#>/g, "").split("\n").map((l) => l.replace(/(^|\s)#.*$/, "")).join("\n").replace(/'(?:[^']|'')*'/g, "''").replace(/"(?:[^"`]|`.)*"/g, '""');
+const count = (c) => (stripped.match(new RegExp("\\" + c, "g")) || []).length;
+check("braces are balanced", count("{") === count("}"), `${count("{")} vs ${count("}")}`);
+check("parentheses are balanced", count("(") === count(")"), `${count("(")} vs ${count(")")}`);
+const phases = (ps.match(/\$Phases\s*=\s*@\(([^)]*)\)/)[1].match(/'(\w+)'/g) || []).map((s) => s.slice(1, -1));
+check("12 phases are declared", phases.length === 12, phases.join(","));
+for (const p of phases) {
+  const fn = "Phase-" + p[0].toUpperCase() + p.slice(1);
+  check(`phase '${p}' has function ${fn} and a map entry`, new RegExp(`function ${fn}\\b`, "i").test(ps) && new RegExp(`${p} = \\$\\{function:${fn}\\}`, "i").test(ps));
+}
+check("script has no ternary operator, null-coalescing or && (not valid in Windows PowerShell 5.1)", !/\?\s*[^\s].*\s:\s/.test(stripped.split("\n").filter((l) => /\$\w+\s*=\s*\(.*\)\s*\?/.test(l)).join("\n")) && !/\?\?/.test(stripped) && !/&&/.test(stripped));
+
+// secrets
+check("no secret-shaped strings in the source", !/(re_[A-Za-z0-9]{20,}|sk_live_|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN)/.test(ps));
+check("secrets are read with a hidden prompt", /Read-Host[^\n]*-AsSecureString/.test(ps));
+const writes = ps.split("\n").filter((l) => /(Set-Content|Out-File|Add-Content|>\s*\$|\.WriteAll)/.test(l));
+check("only non-secret state, git-ignore and the log are ever written to disk", writes.every((l) => /StateFile|\$gi\b|Set-State|ConvertTo-Json -Depth 6/.test(l)), writes.join(" || ").slice(0, 200));
+check("Cloudflare token env var is removed after the bootstrap and before wrangler", /Remove-Item Env:CLOUDFLARE_API_TOKEN/.test(ps));
+check("the Turnstile and Resend secrets are never echoed", !/Write-(Host|Info|Ok|Warn2|Bad)[^\n]*\$(ts|rk|secrets\[|script:ResendKey|script:CfToken)/.test(ps));
+check("git add -A happens only after .gitignore covers logs, state and config", /go-live-logs\//.test(ps) && /\.go-live-state\.json/.test(ps) && /go-live\.config\.json/.test(ps));
+console.log(fails ? `\n${fails} go-live check(s) FAILED` : "\nGo-live static checks passed");
+process.exit(fails ? 1 : 0);

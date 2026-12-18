@@ -1,5 +1,16 @@
 # Launch runbook (target go-live 2026-12-19)
 
+## One-click way (Windows)
+
+1. Open `docs/handoff/Tophcomm-GoLive-Runbook.html` in a browser. Fill section 0, download `go-live.config.json` and put it next to `GO-LIVE.bat`. Open the accounts in section A (Cloudflare, Zero Trust, API token, Resend).
+2. From a Command Prompt in the project folder run `GO-LIVE.bat -Plan` to see every step without changing anything.
+3. Double-click `GO-LIVE.bat`. It runs 12 phases (preflight, verify, inputs, github, cloudflare, email, headers, worker, vars, deploy, domain, checks) and resumes where it stopped if you run it again. Secrets are typed into its window and kept in memory only.
+4. Do the follow-ups in section C of the runbook (verify the Gmail address, DNSSEC DS record, console sign-in, form tests).
+
+`go-live/go-live.ps1` is the program; `GO-LIVE.bat` carries a copy of it. After editing the .ps1 run `npm run go-live:build`, and `npm test` fails if the two drift apart. The batch file has been structure-tested but not run on a real Windows PC; run `-Plan` first.
+
+The manual steps below are the same sequence by hand.
+
 The site goes live with the sample copy and the template 3D scene, by your decision. Everything is editable afterwards in the console (docs/CONSOLE.md).
 
 ## 1. Publish the code (about 5 minutes)

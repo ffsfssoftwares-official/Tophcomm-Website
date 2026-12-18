@@ -17,3 +17,8 @@ qa/.out/
 workers/contact-form/.test-build/
 
 desktop/src-tauri/gen
+
+# go-live helper (local only)
+go-live-logs/
+.go-live-state.json
+go-live.config.json

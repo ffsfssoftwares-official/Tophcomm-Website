@@ -1,0 +1,519 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>Go-live runbook and hand-off</title>
+<script>
+(function(){var t="dark";try{var s=localStorage.getItem("tc-runbook-theme");if(s==="light"||s==="dark")t=s}catch(e){}document.documentElement.setAttribute("data-theme",t)})();
+</script>
+<style>
+:root,[data-theme="dark"]{--bg:#050507;--card:#0c0c10;--card2:#101015;--fg:#dcdce0;--muted:#a0a0aa;--faint:#82828c;--line:rgba(255,255,255,.1);--accent:#b9abff;--ok:#36d67e;--warn:#f2b84b;--bad:#ff6b6b;--input:#14141a;--on-accent:#0b0b10;color-scheme:dark}
+[data-theme="light"]{--bg:#e6e7ed;--card:#f1f2f6;--card2:#f7f7fa;--fg:#16161b;--muted:#4f4f5a;--faint:#5c5c68;--line:rgba(20,20,40,.14);--accent:#5a43d8;--ok:#0b7a43;--warn:#6b4500;--bad:#b3261e;--input:#fafafc;--on-accent:#fff;color-scheme:light}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 "Inter Variable",Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:4px}
+.skip{position:absolute;left:12px;top:-60px;background:var(--accent);color:var(--on-accent);padding:8px 14px;border-radius:8px;z-index:50}
+.skip:focus{top:12px}
+header.top{position:sticky;top:0;z-index:20;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);background:color-mix(in srgb,var(--bg) 82%,transparent);border-bottom:1px solid var(--line)}
+.bar{max-width:1120px;margin:0 auto;padding:12px 20px;display:flex;align-items:center;gap:16px}
+.brand{font-weight:600;letter-spacing:-.01em;white-space:nowrap}
+.brand i{display:inline-block;width:18px;height:18px;border-radius:5px;background:linear-gradient(135deg,var(--fg),var(--accent));vertical-align:-3px;margin-right:8px}
+.prog{flex:1;min-width:120px}
+.prog .meter{height:6px;border-radius:99px;background:var(--line);overflow:hidden}
+.prog .meter b{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--ok));transition:width .35s}
+.prog small{color:var(--muted);font-size:12px}
+.btn{font:inherit;font-weight:500;font-size:13.5px;border:1px solid var(--line);background:var(--card2);color:var(--fg);padding:8px 14px;border-radius:9px;cursor:pointer;transition:border-color .2s,background .2s}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--fg);color:var(--bg);border-color:transparent}
+.btn.primary:hover{background:var(--ok);color:#041009}
+.btn.ghost{background:transparent}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+main{max-width:1120px;margin:0 auto;padding:28px 20px 90px}
+.hero{padding:26px 0 8px}
+.hero h1{margin:0 0 8px;font-size:clamp(28px,4.4vw,46px);line-height:1.05;letter-spacing:-.04em;font-weight:600}
+.hero p{margin:0;color:var(--muted);max-width:70ch}
+.credit{margin-top:10px;font-size:12.5px;color:var(--faint)}
+.notice{margin:22px 0 6px;padding:14px 16px;border:1px solid color-mix(in srgb,var(--warn) 55%,transparent);background:color-mix(in srgb,var(--warn) 10%,transparent);border-radius:12px;font-size:14px}
+.notice b{color:var(--warn)}
+.how{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin:18px 0 0;padding:0;list-style:none;counter-reset:s}
+.how li{counter-increment:s;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:var(--card);font-size:13.5px;color:var(--muted)}
+.how li::before{content:counter(s);display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--accent);color:var(--on-accent);font-weight:600;font-size:12px;margin-right:8px}
+nav.toc{display:flex;flex-wrap:wrap;gap:8px;margin:26px 0 4px}
+nav.toc a{font-size:12.5px;text-decoration:none;color:var(--muted);border:1px solid var(--line);padding:5px 11px;border-radius:99px;background:var(--card)}
+nav.toc a:hover{color:var(--fg);border-color:var(--accent)}
+nav.toc a .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--line);margin-right:7px}
+nav.toc a.done .dot{background:var(--ok)}
+section.card{margin-top:22px;border:1px solid var(--line);border-radius:18px;background:linear-gradient(180deg,var(--card2),var(--card));box-shadow:inset 0 1px 0 rgba(255,255,255,.05)}
+section.card>header{padding:20px 22px 8px;display:flex;gap:14px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+section.card h2{margin:0;font-size:19px;letter-spacing:-.02em;font-weight:600}
+section.card header p{margin:4px 0 0;color:var(--muted);font-size:13.5px;max-width:70ch}
+.chip{font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;padding:3px 9px;border-radius:99px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.chip.ok{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 50%,transparent)}
+.body{padding:6px 22px 22px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px 18px}
+.field{display:flex;flex-direction:column;gap:6px}
+.field.wide{grid-column:1/-1}
+.field label,.field .lbl{font-size:12.5px;font-weight:600;letter-spacing:.02em;color:var(--fg)}
+.field label em,.req{color:var(--bad);font-style:normal;margin-left:3px}
+.hint{font-size:12.5px;color:var(--faint)}
+input[type=text],input[type=url],input[type=date],input[type=email],input[type=tel],select,textarea{font:inherit;color:var(--fg);background:var(--input);border:1px solid var(--line);border-radius:10px;padding:9px 11px;width:100%}
+input:focus,select:focus,textarea:focus{border-color:var(--accent);outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 25%,transparent)}
+textarea{min-height:74px;resize:vertical}
+input[aria-invalid=true]{border-color:var(--bad)}
+.err{color:var(--bad);font-size:12.5px;min-height:0}
+.checks{display:flex;flex-wrap:wrap;gap:8px 18px}
+.checks label{font-weight:400;display:flex;gap:8px;align-items:center;font-size:14px}
+input[type=checkbox],input[type=radio]{accent-color:var(--accent);width:16px;height:16px}
+table.t{width:100%;border-collapse:collapse;font-size:14px}
+table.t th{text-align:left;font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);font-weight:600;padding:8px 10px;border-bottom:1px solid var(--line)}
+table.t td{padding:11px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.t tr:last-child td{border-bottom:0}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.seg label{display:block;cursor:pointer}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg span{display:block;padding:6px 11px;font-size:12.5px;color:var(--muted);border-right:1px solid var(--line);background:var(--input)}
+.seg label:last-child span{border-right:0}
+.seg input:checked+span{background:var(--accent);color:var(--on-accent);font-weight:600}
+.seg input:focus-visible+span{outline:2px solid var(--fg);outline-offset:-2px}
+.seg input[value=remove]:checked+span{background:var(--bad);color:#fff}
+.sub{display:block;color:var(--muted);font-size:13px;margin-top:2px}
+.note{margin-top:8px}
+.note input{font-size:13.5px;padding:7px 10px}
+.sectionfoot{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:18px;padding-top:14px;border-top:1px dashed var(--line)}
+.confirm{display:flex;gap:9px;align-items:center;font-weight:600}
+.status{font-size:13px;color:var(--muted)}
+.out{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
+.out textarea{min-height:260px;font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.verified li{margin:6px 0}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--muted);margin:8px 0 0}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(20px);opacity:0;background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;transition:.25s;z-index:60;pointer-events:none}
+.toast.on{opacity:1;transform:translateX(-50%)}
+footer.page{max-width:1120px;margin:0 auto;padding:0 20px 50px;color:var(--faint);font-size:12.5px}
+@media (max-width:640px){header.top{position:static}.bar{flex-wrap:wrap}.brand{order:1}.prog{order:3;flex-basis:100%}table.t thead{display:none}table.t td{display:block;border:0;padding:4px 0}table.t tr{display:block;padding:10px 0;border-bottom:1px solid var(--line)}}
+@media print{header.top,nav.toc,.btn,.toast,.how{display:none!important}body{background:#fff;color:#000}section.card{break-inside:avoid;box-shadow:none;background:#fff;border-color:#999}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+/* ---- runbook additions ---- */
+.hero .big{margin-top:18px;display:flex;gap:14px;flex-wrap:wrap;align-items:center}
+.callout{margin:20px 0 0;padding:18px 20px;border:1px solid color-mix(in srgb,var(--accent) 55%,transparent);background:color-mix(in srgb,var(--accent) 9%,transparent);border-radius:14px}
+.callout h2{margin:0 0 6px;font-size:17px;letter-spacing:-.01em}
+.callout p{margin:6px 0;color:var(--muted);font-size:14px}
+code,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.9em}
+code{background:var(--input);border:1px solid var(--line);border-radius:6px;padding:1px 6px}
+pre.cmd{margin:8px 0;padding:11px 14px;background:var(--input);border:1px solid var(--line);border-radius:10px;overflow:auto;font:12.5px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;word-break:break-word}
+.cmdrow{display:flex;gap:8px;align-items:flex-start}.cmdrow pre{flex:1;min-width:0}
+.cmdrow .btn{padding:6px 10px;font-size:12.5px;margin-top:8px}
+.steps{list-style:none;margin:0;padding:0}
+.step{display:grid;grid-template-columns:auto 1fr;gap:12px;padding:14px 0;border-bottom:1px solid var(--line)}
+.step:last-child{border-bottom:0}
+.step input[type=checkbox]{margin-top:4px}
+.step h3{margin:0 0 4px;font-size:15px;letter-spacing:-.01em;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.step p,.step li{color:var(--muted);font-size:14px;margin:4px 0}
+.step ol,.step ul{margin:6px 0 6px 18px;padding:0}
+.step.done h3 span.t{text-decoration:line-through;text-decoration-color:var(--faint);color:var(--muted)}
+.who{font-size:11px;letter-spacing:.07em;text-transform:uppercase;padding:2px 8px;border-radius:99px;border:1px solid var(--line);font-weight:600}
+.who.you{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 55%,transparent)}
+.who.auto{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 55%,transparent)}
+.step details{margin-top:6px;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:0}
+.step details summary{cursor:pointer;padding:8px 12px;font-size:13px;color:var(--fg);font-weight:500}
+.step details>div{padding:0 12px 10px;font-size:13.5px;color:var(--muted)}
+.expect{border-left:3px solid var(--ok);padding:6px 12px;margin:8px 0;background:color-mix(in srgb,var(--ok) 7%,transparent);border-radius:0 8px 8px 0;font-size:13.5px;color:var(--fg)}
+.expect b{color:var(--ok)}
+.fail{border-left:3px solid var(--bad);padding:6px 12px;margin:8px 0;background:color-mix(in srgb,var(--bad) 7%,transparent);border-radius:0 8px 8px 0;font-size:13.5px;color:var(--fg)}
+.fail b{color:var(--bad)}
+.phase-meta{display:flex;gap:8px;flex-wrap:wrap}
+code{overflow-wrap:anywhere}
+.step>div{min-width:0}
+@media (min-width:641px){table.t code{white-space:nowrap}}
+.kv{display:grid;grid-template-columns:minmax(150px,220px) 1fr;gap:6px 16px;font-size:14px}
+.kv dt{color:var(--faint)}.kv dd{margin:0;color:var(--fg)}
+.pill{display:inline-block;font-size:12px;padding:2px 9px;border-radius:99px;border:1px solid var(--line);color:var(--muted)}
+.statusrow{display:grid;grid-template-columns:minmax(140px,1fr) 170px;gap:10px;align-items:center;padding:6px 0;border-bottom:1px dashed var(--line)}
+.statusrow:last-child{border-bottom:0}
+.statusrow select{padding:6px 10px}
+@media (max-width:640px){.kv{grid-template-columns:1fr}.statusrow{grid-template-columns:1fr}.cmdrow{flex-direction:column}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the runbook</a>
+<header class="top">
+  <div class="bar">
+    <div class="brand"><i></i>Tophcomm Systems <span style="color:var(--muted);font-weight:400">| FS Softwares</span></div>
+    <div class="prog" aria-live="polite">
+      <div class="meter" role="progressbar" aria-label="Steps ticked" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="meter"><b id="meterFill"></b></div>
+      <small id="progText">0 of 0 steps ticked</small>
+    </div>
+    <button class="btn ghost" id="themeBtn" type="button" aria-label="Switch to light theme">Light</button>
+    <button class="btn ghost" id="printBtn" type="button">Print</button>
+  </div>
+</header>
+
+<main id="main">
+  <noscript><div class="notice"><b>This page needs JavaScript</b> to draw the steps and to build the settings file. Nothing is sent anywhere.</div></noscript>
+  <div class="hero">
+    <h1>Go-live runbook and hand-off</h1>
+    <p>Every step from an unzipped folder to https://tophcomm.systems answering live, in order, with exactly what to click, what you should see, and what to do if it does not. Target go-live: <b>2026-12-19</b>. Order given by Fritz F. Suarez.</p>
+    <p class="credit">Prepared for Fritz F. Suarez, CLSSMBB&reg;, CPM&reg;, CLMP&reg;, CLSCM&reg;, CISSP&reg;, PMP&reg; &mdash; FS Softwares</p>
+  </div>
+
+  <div class="callout" role="region" aria-labelledby="oneclick">
+    <h2 id="oneclick">The one-click way</h2>
+    <p>Double-click <code>GO-LIVE.bat</code> in the project folder. It runs 12 phases in order, asks only for what it cannot know, and can be run again at any point: finished phases are skipped.</p>
+    <p><b>Typed into the black window and kept in memory only:</b> your Cloudflare API token, the Turnstile secret, the Resend key. <b>Never</b> typed into this page.</p>
+    <div class="cmdrow"><pre class="cmd">GO-LIVE.bat -Plan</pre><button class="btn" type="button" data-copy="GO-LIVE.bat -Plan">Copy</button></div>
+    <p>Run that line first from a Command Prompt in the project folder: it shows every step and changes nothing.</p>
+    <div class="big">
+      <a class="btn primary" href="#inputs" style="text-decoration:none">1. Fill in the settings</a>
+      <a class="btn" href="#before" style="text-decoration:none">2. Accounts to open first</a>
+      <a class="btn" href="#phases" style="text-decoration:none">3. What the batch does</a>
+    </div>
+  </div>
+
+  <div class="notice" role="note"><b>Honest status.</b> The batch file and its PowerShell program were checked by automated structure tests (line endings, ASCII, brackets, phase wiring, no secrets written to disk) and by reading. They have <b>not been executed on a real Windows PC</b>, and the Cloudflare, GitHub and Resend steps have not run against the live services. That is why <b>Plan mode</b> exists: run <code>GO-LIVE.bat -Plan</code> first to see every step without changing anything. If any step stops, the window says what to fix, and you can send me the text.</div>
+
+  <nav class="toc" id="toc" aria-label="Sections"></nav>
+  <div id="sections"></div>
+</main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<footer class="page">Runbook for tophcomm.systems. Settings and ticks are stored only in this browser. This page makes no network requests.</footer>
+
+<script>
+(function(){
+"use strict";
+var $=function(s,r){return (r||document).querySelector(s)},$$=function(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s))};
+var STORE="tc-runbook-v1";
+var saved={};try{saved=JSON.parse(localStorage.getItem(STORE)||"{}")||{}}catch(e){saved={}}
+function persist(){try{localStorage.setItem(STORE,JSON.stringify(saved))}catch(e){}}
+function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;")}
+function toast(m){var t=$("#toast");t.textContent=m;t.classList.add("on");clearTimeout(toast.h);toast.h=setTimeout(function(){t.classList.remove("on")},2400)}
+function copy(text,label){
+  function done(){toast((label||"Copied")+" to the clipboard")}
+  function fallback(){var ta=document.createElement("textarea");ta.value=text;ta.setAttribute("readonly","");ta.style.cssText="position:fixed;left:-9999px";document.body.appendChild(ta);ta.select();try{document.execCommand("copy");done()}catch(e){toast("Select the text and press Ctrl+C")}document.body.removeChild(ta)}
+  if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(text).then(done,fallback)}else fallback()
+}
+function cmd(t){return '<div class="cmdrow"><pre class="cmd">'+esc(t)+'</pre><button class="btn" type="button" data-copy="'+esc(t)+'">Copy</button></div>'}
+function li(a){return '<li>'+a+'</li>'}
+function ol(a){return '<ol>'+a.map(li).join("")+'</ol>'}
+function ul(a){return '<ul>'+a.map(li).join("")+'</ul>'}
+
+/* ---------------------------------------------------------------- content */
+var SECTIONS=[];
+var TOKEN_PERMS=[
+ ["Zone","Zone","Read"],["Zone","Zone Settings","Edit"],["Zone","DNS","Edit"],["Zone","DNSSEC","Edit"],["Zone","Email Routing Rules","Edit"],["Zone","Transform Rules","Edit"],
+ ["Account","Workers KV Storage","Edit"],["Account","Turnstile","Edit"],["Account","Access: Apps and Policies","Edit"],["Account","Access: Organizations, Identity Providers, and Groups","Read"],["Account","Email Routing Addresses","Edit"]
+];
+
+/* ---- Section: before */
+SECTIONS.push({id:"before",title:"A. Open these accounts first (about 30 minutes)",chip:"You",desc:"The batch file cannot create accounts or pay for anything. Have these ready before you double-click. Everything is free tier.",steps:[
+ {id:"a1",who:"you",t:"Unzip the whole project to a short folder",b:ol(["Right-click the downloaded zip &gt; <b>Properties</b> &gt; tick <b>Unblock</b> &gt; OK (this removes the &ldquo;downloaded from the internet&rdquo; flag that triggers extra Windows warnings).","Right-click the zip &gt; <b>Extract All</b> &gt; choose <code>C:\\tophcomm-systems</code> (a short path with no spaces or accents).","Open the folder. You should see <code>GO-LIVE.bat</code> next to <code>package.json</code>."]),expect:"GO-LIVE.bat and package.json are in the same folder.",fail:"If you see only one folder inside it, open that folder: the files you need are one level down."},
+ {id:"a2",who:"you",t:"Windows 10 or 11 with internet; allow installs",b:"<p>The batch file installs <b>Node.js LTS</b>, <b>Git</b> and the <b>GitHub CLI</b> for you with <code>winget</code> if they are missing. Windows may show a permission prompt: click <b>Yes</b>. Windows 10 without winget: install &ldquo;App Installer&rdquo; from the Microsoft Store first, or install the three tools yourself.</p>",expect:"Nothing to do now; just know the prompts are expected.",fail:""},
+ {id:"c1",who:"you",t:"C1. Cloudflare: account, the site, and the Account ID",b:ol(["Go to <code>dash.cloudflare.com/sign-up</code>. Use <code>ffs.fssoftwares@gmail.com</code>. Verify the email Cloudflare sends.","Click <b>Add a domain</b> (or <b>Onboard a domain</b>) &gt; type <code>tophcomm.systems</code> &gt; choose the <b>Free</b> plan &gt; Continue. Skip any DNS import screens. Cloudflare then shows two nameservers: leave that page open.","Copy the <b>Account ID</b>: open the site <code>tophcomm.systems</code> &gt; Overview &gt; right-hand column &gt; <b>Account ID</b> &gt; copy. It is 32 letters and numbers and is not a secret. Paste it into the form in section 0 above."]),expect:"You have the two nameservers on screen and the 32-character Account ID copied.",fail:"If the &ldquo;Add a domain&rdquo; button is not obvious, the batch file will also try to add the site for you; you only need the Account ID."},
+ {id:"c2",who:"you",t:"C2. Cloudflare Zero Trust (this protects the admin console)",b:ol(["Open <code>one.dash.cloudflare.com</code>.","Choose a <b>team name</b> (for example <code>tophcomm</code>; it becomes <code>tophcomm.cloudflareaccess.com</code>).","Pick the <b>Free</b> plan. Cloudflare may ask for a payment card to verify the account; the Free plan is $0."]),expect:"The Zero Trust dashboard opens.",fail:"If you skip this, the site still goes live but the console will say &ldquo;not set up&rdquo; until you finish it and run the batch file again from the <code>cloudflare</code> phase."},
+ {id:"c3",who:"you",t:"C3. Cloudflare: create the API token the batch file will use",b:ol(["Open <code>dash.cloudflare.com/profile/api-tokens</code> &gt; <b>Create Token</b> &gt; <b>Create Custom Token</b> (Get started).","Token name: <code>tophcomm go-live</code>.","Add these permissions (one row each, in this order):"+'<table class="t" style="margin:8px 0"><thead><tr><th>Scope</th><th>Item</th><th>Access</th></tr></thead><tbody>'+TOKEN_PERMS.map(function(p){return "<tr><td>"+p[0]+"</td><td>"+p[1]+"</td><td>"+p[2]+"</td></tr>"}).join("")+"</tbody></table>","<b>Account Resources:</b> Include &gt; your account. <b>Zone Resources:</b> Include &gt; Specific zone &gt; <code>tophcomm.systems</code>.","Continue to summary &gt; <b>Create Token</b>. Copy the token <b>now</b>: it is shown once. Keep it in your password manager. You will paste it into the black window; never into this page."]),expect:"A 40-character token is copied. The batch file verifies it before doing anything.",fail:"A permission is missing if a later step says <i>Authentication error</i> or code 10000. Edit the token, add the missing row, and run the batch file again: it resumes. After launch, <b>revoke the token</b> (same page &gt; Roll/Delete)."},
+ {id:"r1",who:"you",t:"R1. Resend: the service that sends the website&rsquo;s form emails",b:ol(["Go to <code>resend.com</code> &gt; sign up with the same Gmail.","<b>API Keys</b> &gt; <b>Create API Key</b> &gt; name <code>tophcomm go-live</code> &gt; permission <b>Full access</b> (needed so the batch file can add the domain and its DNS records) &gt; Create &gt; copy the key (starts with <code>re_</code>).","You do not need to add the domain yourself: the batch file does it and creates the DNS records in Cloudflare."]),expect:"A key starting with re_ is copied.",fail:"If you only create a <i>Sending access</i> key, the batch file will say so and continue; then add the domain in Resend by hand (step E2) before the forms can send email."},
+ {id:"k1",who:"you",t:"K1. Cal.com booking link (optional)",b:"<p>Create an event type &ldquo;Discovery call&rdquo; at <code>cal.com</code>. The link is <code>yourusername/discovery-call</code>. Enter it in section 0. You can also set it later in <b>Console &gt; Integrations</b>.</p>",expect:"",fail:""},
+ {id:"g1",who:"you",t:"G1. GitHub and Namecheap logins ready",b:ul(["<b>GitHub:</b> the batch file signs you in through your browser. Use the account that owns the organisation you want (default name <code>ffsfssoftwares-official</code>). If that name does not exist, the batch file asks for the correct one.","<b>Namecheap:</b> be logged in. During phase 5 you will paste two nameservers; later you may add one DNSSEC record."]),expect:"",fail:""}
+]});
+
+/* ---- Section: phases */
+var PHASE_DEF=[
+ ["preflight","1. Preflight",3,"Checks Node 20+, Git and GitHub CLI (installs missing ones with winget), creates the local git repository if needed, sets your commit name and email, and makes sure logs, state and settings files are git-ignored.",
+  "You may see Windows permission prompts. If you are asked for a git name and email, press Enter to accept the defaults.","Green &ldquo;[ OK ]&rdquo; lines for Node, Git, GitHub CLI.","<b>&ldquo;installed but this window cannot see it&rdquo;:</b> close the window and double-click GO-LIVE.bat again (Windows needs a fresh window to see new programs)."],
+ ["verify","2. Verify the build",6,"<code>npm ci</code>, typecheck, launch check, <b>production build in live mode</b>, the built-site security check, the script tests and the Worker tests. Optionally the full browser suite (about 10 minutes).",
+  "Nothing, unless it asks whether to run the full browser suite (default No). Say Yes only if you have time.","The line &ldquo;Build, security check and tests passed&rdquo;.","<b>Any FAIL here:</b> stop. Do not publish. Copy the lines marked FAIL and send them to me."],
+ ["inputs","3. Inputs",1,"Reads <code>go-live.config.json</code> (the file made by section 0 on this page) and asks only for what is missing: GitHub owner, repository name, Cloudflare Account ID, and the optional Cal.com, Analytics values.",
+  "Press Enter to accept each default shown in [brackets].","A line &ldquo;Repository: owner/name   Domain: tophcomm.systems&rdquo;.","<b>&ldquo;The Cloudflare Account ID is needed&rdquo;:</b> do step C1 and paste the ID."],
+ ["github","4. GitHub",5,"Signs you in (browser opens, you paste a one-time code), adds the <code>workflow</code> permission, creates the <b>public</b> repository, sets the build variables, pushes the code, sets Pages to <b>GitHub Actions</b>, and switches on secret scanning, push protection and Dependabot alerts.",
+  "When the browser opens: paste the 8-character code shown in the window and click <b>Authorize</b>. If your organisation uses SSO, click <b>Authorize</b> for the organisation too.","&ldquo;Signed in to GitHub as &hellip;&rdquo;, &ldquo;Code pushed&rdquo;, &ldquo;Pages source is GitHub Actions&rdquo;.","<b>&ldquo;owner was not found&rdquo;:</b> type the right user or organisation name when asked. <b>Repository creation failed:</b> you must be an <i>owner</i> of the organisation. <b>Bad credentials:</b> an old <code>GH_TOKEN</code> in Windows is overriding your login; the batch file ignores it for this run, and you can delete it in Windows &gt; Environment Variables."],
+ ["cloudflare","5. Cloudflare",8,"Verifies your token, finds the zone (or adds it), <b>waits until the nameservers are active</b>, then runs <code>npm run cloudflare:bootstrap</code>: shows the plan, asks to apply, and sets HTTPS rules, GitHub Pages DNS, CAA, DNSSEC, 13 email aliases, the KV store, the Turnstile widget and the Access app for the console. Public results are saved for later phases.",
+  "<ol><li>Paste the API token when asked (typing is hidden).</li><li>If it shows two nameservers: Namecheap &gt; <b>Domain List</b> &gt; <b>Manage</b> next to tophcomm.systems &gt; <b>Nameservers</b> &gt; <b>Custom DNS</b> &gt; paste both &gt; tick to save. Then press Enter in the window to re-check until it says Active (minutes to a few hours; you can type Q and resume later).</li><li>If Zero Trust is not set up, do step C2, then press Enter.</li><li>Read the plan, answer <b>Y</b> to apply.</li></ol>",
+  "&ldquo;Zone tophcomm.systems is active&rdquo;, then the KV id, Turnstile site key and Access AUD printed. If a DS record is printed, add it at Namecheap (Domain &gt; Advanced DNS &gt; DNSSEC).","<b>Token not accepted:</b> redo C3. <b>Zone stays pending:</b> the Namecheap change has not propagated; nameservers must be exactly the two Cloudflare shows. <b>Error naming a permission:</b> add that row to the token."],
+ ["email","6. Email sending",5,"Adds a DMARC record (monitor-only), then, with your Resend key, adds <code>tophcomm.systems</code> to Resend, creates its SPF and DKIM records in Cloudflare, and waits for Resend to verify.",
+  "Paste the Resend key (hidden). Press Enter to skip if you do not have it yet.","&ldquo;Resend verified tophcomm.systems for sending&rdquo;.","<b>Warning about a sending-only key:</b> add the domain by hand: Resend &gt; Domains &gt; Add Domain, copy each record into Cloudflare &gt; DNS (set Proxy status to <b>DNS only</b>), click Verify. <b>Not verified yet:</b> verification can take an hour; the site still goes live."],
+ ["headers","7. Security headers",1,"Creates a Cloudflare Transform Rule that sets the Content-Security-Policy (read from <code>docs/cloudflare-headers.md</code>, so it always matches the build) and the other security headers.",
+  "Nothing.","&ldquo;Security header rule created&rdquo;.","<b>Could not create the header rule:</b> the token lacks Transform Rules &gt; Edit. Add the rule by hand with <code>docs/cloudflare-headers.md</code> (Rules &gt; Transform Rules &gt; Modify Response Header). The site works without it because the same policy is in the page."],
+ ["worker","8. Forms and console Worker",5,"Installs the Worker, opens <b>wrangler login</b> in your browser, deploys <code>forms.tophcomm.systems</code>, then sets three secrets <b>straight from memory</b>: <code>TURNSTILE_SECRET</code>, <code>RESEND_API_KEY</code>, <code>IP_HASH_SALT</code> (the salt is generated randomly).",
+  "<ol><li>When the browser opens for wrangler, click <b>Allow</b>.</li><li>Get the Turnstile secret: Cloudflare dashboard &gt; <b>Turnstile</b> &gt; open <b>Tophcomm forms</b> &gt; <b>Settings</b> &gt; copy the <b>Secret key</b> (if it is hidden choose <b>Rotate secret key</b>; nothing else uses it yet). Paste it into the window.</li></ol>",
+  "&ldquo;Worker deployed&rdquo;, &ldquo;Worker secrets set&rdquo;, then &ldquo;The forms Worker is answering&rdquo;.","<b>Route or zone error:</b> the zone must be Active (phase 5). <b>Not answering yet:</b> a new custom domain and its certificate can take 5 to 15 minutes; the final checks test it again."],
+ ["vars","9. Commit and variables",1,"Commits the KV id and Access settings that the bootstrap wrote into <code>wrangler.toml</code>, pushes, and sets the public build variables (forms endpoint, live flag, Turnstile <b>site</b> key, and any Cal.com, GA4, Analytics values you gave).",
+  "Nothing.","&ldquo;wrangler.toml committed and pushed&rdquo; and the list of variables set.","<b>Push refused (workflow scope):</b> run <code>gh auth refresh -s workflow</code>, then GO-LIVE.bat again."],
+ ["deploy","10. Deploy",4,"Starts the GitHub Actions deploy and waits for it. The workflow reinstalls, audits, typechecks, builds in live mode, runs the security check and publishes to Pages.",
+  "Nothing. You can watch at <code>https://github.com/OWNER/REPO/actions</code>.","&ldquo;Deploy succeeded&rdquo;.","<b>The run fails:</b> the window prints the failing step&rsquo;s log. Send me that text. The old site (if any) stays up; a failed deploy changes nothing live."],
+ ["domain","11. Domain and HTTPS",15,"The tricky one. GitHub can only issue its HTTPS certificate while the DNS records point straight at GitHub, so the batch file <b>turns the Cloudflare proxy off</b>, sets the custom domain, waits for the certificate, ticks <b>Enforce HTTPS</b>, then turns the proxy <b>back on</b> (SSL mode Full strict).",
+  "Nothing. It checks every 30 seconds for up to 20 minutes.","&ldquo;HTTPS enforced&rdquo; and &ldquo;Cloudflare proxy switched back on&rdquo;.","<b>Certificate still pending:</b> normal for a new domain. The window stops with the proxy still off (the site still works over HTTP). Run <code>GO-LIVE.bat -From domain</code> again in 10 to 20 minutes. <b>Browser error 525/526 later:</b> the proxy is on but GitHub has no certificate; turn the three records to DNS only, wait for the certificate, turn them back on."],
+ ["checks","12. Live checks",1,"Tests the real site: home page over HTTPS, deep links (About, a product page) answering 200, unknown page 404, robots allows crawling and blocks <code>/console</code>, sitemap, security.txt, not noindex, security headers, the forms Worker, and that the console API is locked behind Cloudflare Access. Then prints what is still on you.",
+  "Answer Y to open the site, console and Actions page.","&ldquo;GO-LIVE COMPLETE&rdquo; in green. Warnings are listed but do not block.","<b>A red FAIL:</b> the troubleshooting section below maps each check to a fix."]
+];
+var phaseSteps=PHASE_DEF.map(function(p){return {id:"p-"+p[0],who:"auto",t:p[1]+' <span class="pill">about '+p[2]+' min</span>',b:'<p><b>What it does.</b> '+p[3]+'</p>'+(p[4]?(p[4].indexOf("<ol>")===0?'<div><b>What you do.</b>'+p[4]+'</div>':'<p><b>What you do.</b> '+p[4]+'</p>'):'<p><b>What you do.</b> Nothing.</p>'),expect:p[5],fail:p[6]}});
+SECTIONS.push({id:"phases",title:"B. What the batch file does, phase by phase",chip:"Automatic + your clicks",desc:"Double-click GO-LIVE.bat and follow this list alongside the window. Tick each step as it finishes. About 60 to 90 minutes in total, plus however long the nameserver change and certificate take.",steps:phaseSteps});
+
+/* ---- Section: after */
+SECTIONS.push({id:"after",title:"C. After the batch ends: still on you",chip:"You",desc:"No script can do these. All are quick.",steps:[
+ {id:"z1",who:"you",t:"Verify the Gmail address (mail does not forward until you do)",b:"<p>Cloudflare emailed a verification link to <code>ffs.fssoftwares@gmail.com</code>. Open it and click the link. Then send a test message to <code>hello@tophcomm.systems</code> from another account: it should arrive in that Gmail inbox. All 13 aliases forward there.</p>",expect:"The test message arrives within a minute.",fail:"Check Gmail&rsquo;s Spam folder; confirm the verification was clicked (Cloudflare &gt; Email &gt; Email Routing &gt; Destination addresses shows Verified)."},
+ {id:"z2",who:"you",t:"Add the DNSSEC DS record at Namecheap (if the window printed one)",b:"<p>Namecheap &gt; Domain List &gt; Manage &gt; <b>Advanced DNS</b> &gt; <b>DNSSEC</b> &gt; add the DS record exactly as printed (key tag, algorithm, digest type, digest). Skipping this does not break the site; it only leaves DNSSEC unfinished.</p>",expect:"Cloudflare &gt; DNS &gt; Settings shows DNSSEC as Active after a while.",fail:""},
+ {id:"z3",who:"you",t:"Sign in to the console",b:ol(["Open <code>https://tophcomm.systems/console</code>.","Cloudflare Access asks for your email: use <code>ffs.fssoftwares@gmail.com</code> or <code>fritz@tophcomm.systems</code>; it sends a one-time code.","Open <b>Overview</b>: it should show the Worker connected."]),expect:"You are in the console. Everything on the site is editable here.",fail:"<b>&ldquo;Not set up&rdquo;:</b> Zero Trust or the Access app is missing: do C2 and run <code>GO-LIVE.bat -From cloudflare</code>. <b>Signed in but denied:</b> your email is not in the Access policy or <code>ADMIN_EMAILS</code>."},
+ {id:"z4",who:"you",t:"Send a real test through both forms",b:ul(["Contact form: send a message from the live site. Expect the Turnstile check to pass, a success message, and an email at <code>sales@tophcomm.systems</code> (forwarded to Gmail).","Quote wizard: complete all five steps and submit the same way."]),expect:"Two emails arrive.",fail:"<b>&ldquo;verification failed&rdquo;:</b> the Turnstile secret or site key is wrong: Console &gt; Integrations for the site key; <code>npx wrangler secret put TURNSTILE_SECRET</code> for the secret. <b>Success message but no email:</b> the Resend key or domain is not verified (phase 6)."},
+ {id:"z5",who:"you",t:"Console: partners, integrations, the design",b:ul(["<b>Partners:</b> add each company name and photo, then set the section to &ldquo;The partners listed below&rdquo;. Until then visitors see &ldquo;To be announced&rdquo;.","<b>Integrations:</b> Cal.com link, analytics (a Google Analytics id loads only after a visitor accepts).","<b>Design:</b> compare the four concepts, pick the final one and Publish."]),expect:"Changes appear on the live site within seconds of Publish.",fail:""},
+ {id:"z6",who:"you",t:"Housekeeping within the first week",b:ul(["<b>Revoke</b> the Cloudflare go-live API token (My Profile &gt; API Tokens). Create a narrower one only when you need it again.","In Resend, create a <b>Sending access</b> key limited to tophcomm.systems and update the Worker: <code>cd workers\\contact-form</code> then <code>npx wrangler secret put RESEND_API_KEY</code>. Then delete the Full access key.","Cloudflare &gt; Security &gt; Bots: <b>Bot Fight Mode on</b>. Security &gt; WAF &gt; Rate limiting: <code>forms.tophcomm.systems</code> 20 requests per 10 minutes per IP &gt; Block.","After two weeks of clean DMARC reports change <code>_dmarc</code> from <code>p=none</code> to <code>p=quarantine</code>.","Renew <code>public/.well-known/security.txt</code> before 2027-12-15.","Windows installers: when content is final, <code>git tag v1.0.0</code> and <code>git push --tags</code>. They are unsigned, so Windows shows SmartScreen until you buy a code-signing certificate."]),expect:"",fail:""}
+]});
+
+/* ---------------------------------------------------------------- render sections */
+var total=0;
+function stepHtml(s){
+  total++;
+  var on=saved["s:"+s.id]?" done":"";
+  return '<li class="step'+on+'" id="step-'+s.id+'"><input type="checkbox" id="chk-'+s.id+'" data-step="'+s.id+'"'+(saved["s:"+s.id]?" checked":"")+' aria-labelledby="lbl-'+s.id+'"><div><h3><span class="t" id="lbl-'+s.id+'">'+s.t+'</span> <span class="who '+s.who+'">'+(s.who==="auto"?"automatic":"you")+'</span></h3>'+s.b+(s.expect?'<div class="expect"><b>You should see:</b> '+s.expect+'</div>':"")+(s.fail?'<div class="fail"><b>If not:</b> '+s.fail+'</div>':"")+'</div></li>';
+}
+function sectionHtml(sec,num){
+  var h='<section class="card" id="'+sec.id+'" aria-labelledby="h-'+sec.id+'"><header><div><h2 id="h-'+sec.id+'">'+sec.title+'</h2><p>'+sec.desc+'</p></div><span class="chip">'+sec.chip+'</span></header><div class="body">';
+  if(sec.html)h+=sec.html;
+  if(sec.steps)h+='<ul class="steps">'+sec.steps.map(stepHtml).join("")+'</ul>';
+  return h+'</div></section>';
+}
+
+/* ---- Inputs section (settings file) */
+var INPUTS_HTML=''
++'<div class="grid">'
++'<div class="field"><label for="f-owner">GitHub owner (user or organisation) <em aria-hidden="true">*</em></label><input type="text" id="f-owner" autocomplete="off" spellcheck="false" value="ffsfssoftwares-official"><div class="hint">The hand-off says <code>ffsfssoftwares-official</code>. If GitHub cannot find it, the batch file asks you again.</div><div class="err" id="e-owner" role="alert"></div></div>'
++'<div class="field"><label for="f-repo">Repository name <em aria-hidden="true">*</em></label><input type="text" id="f-repo" autocomplete="off" spellcheck="false" value="tophcomm-systems"><div class="err" id="e-repo" role="alert"></div></div>'
++'<div class="field"><label for="f-acct">Cloudflare Account ID <em aria-hidden="true">*</em></label><input type="text" id="f-acct" autocomplete="off" spellcheck="false" placeholder="32 letters and numbers"><div class="hint">Public, not a secret. Step C1 shows where to copy it.</div><div class="err" id="e-acct" role="alert"></div></div>'
++'<div class="field"><label for="f-cal">Cal.com link</label><input type="text" id="f-cal" autocomplete="off" spellcheck="false" placeholder="username/discovery-call"><div class="hint">Optional. Can be set later in Console &gt; Integrations.</div><div class="err" id="e-cal" role="alert"></div></div>'
++'<div class="field"><label for="f-ga4">Google Analytics 4 id</label><input type="text" id="f-ga4" autocomplete="off" spellcheck="false" placeholder="G-XXXXXXXXXX"><div class="hint">Optional. Loads only after a visitor accepts, never when they send Do Not Track or Global Privacy Control.</div><div class="err" id="e-ga4" role="alert"></div></div>'
++'<div class="field"><label for="f-cfa">Cloudflare Web Analytics token</label><input type="text" id="f-cfa" autocomplete="off" spellcheck="false" placeholder="32 hex characters"><div class="hint">Optional, public beacon token (Cloudflare &gt; Analytics &amp; Logs &gt; Web Analytics &gt; Add a site). Cookie-less.</div><div class="err" id="e-cfa" role="alert"></div></div>'
++'<div class="field wide"><div class="lbl">Options</div><div class="checks"><label><input type="checkbox" id="o-full"> Run the full browser test suite before publishing (about 10 minutes)</label><label><input type="checkbox" id="o-csp"> Roll out the security policy in Report-Only mode first</label></div><div class="hint">Leave both unticked for the fastest go-live. Report-Only logs policy problems in the browser console without blocking anything; switch it to enforcing later in Cloudflare by renaming the header.</div></div>'
++'</div>'
++'<div class="notice" role="note" style="margin-top:16px"><b>Secrets are refused here.</b> Cloudflare API tokens, Resend keys, GitHub tokens and private keys are detected and blocked. Those go only into the black window.</div>'
++'<div class="sectionfoot"><span class="status" id="cfgStatus" role="status" aria-live="polite">Fill the three required fields.</span><span style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="button" id="cfgCopy">Copy settings</button><button class="btn primary" type="button" id="cfgDl">Download go-live.config.json</button></span></div>'
++'<p class="hint" style="margin-top:10px">Save the file <b>into the project folder</b>, next to <code>GO-LIVE.bat</code>. If you skip this the batch file simply asks the same questions in its window.</p>'
++'<pre class="cmd" id="cfgPreview" aria-label="Preview of the settings file"></pre>';
+
+/* ---- Reference sections */
+var REF_ACCOUNTS=''
++'<table class="t"><thead><tr><th>Value</th><th>Where it comes from</th><th>Where it goes</th><th>Secret?</th></tr></thead><tbody>'
++'<tr><td>Cloudflare API token</td><td>Step C3</td><td>Typed into the window; memory only; used for the bootstrap and DNS steps</td><td><b>Yes</b></td></tr>'
++'<tr><td>Turnstile <i>secret</i> key</td><td>Cloudflare &gt; Turnstile &gt; Tophcomm forms &gt; Settings</td><td>Typed into the window; sent to the Worker as <code>TURNSTILE_SECRET</code></td><td><b>Yes</b></td></tr>'
++'<tr><td>Resend API key</td><td>Step R1</td><td>Typed into the window; Worker secret <code>RESEND_API_KEY</code></td><td><b>Yes</b></td></tr>'
++'<tr><td>IP hash salt</td><td>Generated by the batch file</td><td>Worker secret <code>IP_HASH_SALT</code>; never shown</td><td><b>Yes</b></td></tr>'
++'<tr><td>Turnstile <i>site</i> key</td><td>Printed by the bootstrap</td><td>GitHub variable <code>VITE_TURNSTILE_SITE_KEY</code> (public by design)</td><td>No</td></tr>'
++'<tr><td>KV id, Access AUD, team domain</td><td>Printed by the bootstrap</td><td><code>wrangler.toml</code> in the repository (public identifiers)</td><td>No</td></tr>'
++'<tr><td>Cloudflare Account ID, GitHub owner, repo</td><td>Section 0 / the window</td><td><code>go-live.config.json</code> and <code>.go-live-state.json</code> (both git-ignored)</td><td>No</td></tr>'
++'</tbody></table>'
++'<p class="hint">GitHub login is a browser sign-in handled by the GitHub CLI; the batch file never sees your GitHub password or token.</p>';
+
+var REF_DNS=''
++'<table class="t"><thead><tr><th>Type</th><th>Name</th><th>Value</th><th>Proxy</th><th>Made by</th></tr></thead><tbody>'
++'<tr><td>A (4)</td><td>tophcomm.systems</td><td><code>185.199.108.153</code> .109.153 .110.153 .111.153</td><td>On (off for a few minutes in phase 11)</td><td>Bootstrap</td></tr>'
++'<tr><td>AAAA (4)</td><td>tophcomm.systems</td><td><code>2606:50c0:8000::153</code> to 8003::153</td><td>On</td><td>Bootstrap</td></tr>'
++'<tr><td>CNAME</td><td>www</td><td><code>OWNER.github.io</code></td><td>On</td><td>Bootstrap</td></tr>'
++'<tr><td>CAA</td><td>tophcomm.systems</td><td>issue letsencrypt.org, digicert.com, pki.goog, sectigo.com; iodef mailto:security@</td><td>n/a</td><td>Bootstrap</td></tr>'
++'<tr><td>MX / TXT (SPF)</td><td>tophcomm.systems</td><td>Cloudflare Email Routing records</td><td>n/a</td><td>Bootstrap</td></tr>'
++'<tr><td>MX / TXT</td><td>send, resend._domainkey</td><td>Resend SPF and DKIM</td><td>DNS only</td><td>Phase 6</td></tr>'
++'<tr><td>TXT</td><td>_dmarc</td><td><code>v=DMARC1; p=none; rua=mailto:security@tophcomm.systems</code></td><td>n/a</td><td>Phase 6</td></tr>'
++'<tr><td>Worker domain</td><td>forms</td><td>Created by <code>wrangler deploy</code> (custom domain)</td><td>On</td><td>Phase 8</td></tr>'
++'<tr><td>DS</td><td>(at Namecheap)</td><td>Printed by the bootstrap</td><td>n/a</td><td>You (step Z2)</td></tr>'
++'</tbody></table>';
+
+var REF_MAIL=''
++'<p>All forward to <code>ffs.fssoftwares@gmail.com</code>. The bootstrap creates them; they work once the Gmail address is verified.</p>'
++'<div class="checks" style="gap:8px 22px">'+["hello","sales","support","security","privacy","fritz","firenze","discovery","reserved1","reserved2","reserved3","reserved4","reserved5"].map(function(a){return '<code>'+a+'@tophcomm.systems</code>'}).join("")+'</div>'
++'<p class="hint">Rename a reserved rule in Cloudflare &gt; Email &gt; Email Routing &gt; Routing rules when you give it a purpose. The forms deliver to <code>sales@</code>; listing the Gmail address too would send two copies.</p>';
+
+var REF_FLAGS=''
++'<table class="t"><thead><tr><th>How you start it</th><th>What it does</th></tr></thead><tbody>'
++'<tr><td><code>GO-LIVE.bat</code></td><td>Runs all phases; skips the ones already finished.</td></tr>'
++'<tr><td><code>GO-LIVE.bat -Plan</code></td><td>Shows every step; <b>changes nothing</b>. Run this first.</td></tr>'
++'<tr><td><code>GO-LIVE.bat -From domain</code></td><td>Resumes from a named phase: preflight, verify, inputs, github, cloudflare, email, headers, worker, vars, deploy, domain, checks.</td></tr>'
++'<tr><td><code>GO-LIVE.bat -Force</code></td><td>Redoes phases already marked done.</td></tr>'
++'<tr><td><code>GO-LIVE.bat -CspReportOnly</code></td><td>Header rule in Report-Only mode (logs, does not block).</td></tr>'
++'<tr><td><code>GO-LIVE.bat -Yes</code></td><td>No questions: takes defaults. Secrets must be supplied as environment variables; for automation only.</td></tr>'
++'</tbody></table>'
++'<p class="hint">Run flags from a Command Prompt opened in the project folder. Logs are saved in <code>go-live-logs</code> (secrets are never printed). Progress is kept in <code>.go-live-state.json</code>; delete that file to start over.</p>';
+
+var REF_CHECKS=''
++'<table class="t"><thead><tr><th>Check</th><th>Pass looks like</th></tr></thead><tbody>'
++[
+ ["Home page","https://tophcomm.systems loads over HTTPS in dark Facet design; the theme toggle works and survives a refresh."],
+ ["Deep links","/about/ and /products/fs-erp/ answer HTTP 200 with their own page title."],
+ ["Unknown page","/anything-else shows the Not found page (HTTP 404)."],
+ ["Search engines","robots.txt allows crawling and disallows /console; page source has no <i>noindex</i>; sitemap lists 31 URLs."],
+ ["security.txt","/.well-known/security.txt shows contact and a future Expires date."],
+ ["Headers","<code>curl -sI https://tophcomm.systems</code> shows content-security-policy, x-content-type-options: nosniff and strict-transport-security."],
+ ["HTTP to HTTPS","http://tophcomm.systems redirects to https. www redirects to the main site."],
+ ["Forms Worker","https://forms.tophcomm.systems/api/config returns JSON with a version number."],
+ ["Console lock","Opening /console asks for Cloudflare Access; /api/admin/state without sign-in never returns data."],
+ ["Forms","Contact and quote forms succeed and the emails arrive."],
+ ["Phone","Open the site on your phone: readable, menu works, no sideways scrolling."],
+ ["Lighthouse","Run the repository&rsquo;s Lighthouse workflow (Actions tab) against the live URL."]
+].map(function(r){return '<tr><td>'+r[0]+'</td><td>'+r[1]+'</td></tr>'}).join("")
++'</tbody></table>';
+
+var REF_TROUBLE=''
++'<table class="t"><thead><tr><th>You see</th><th>Cause</th><th>Fix</th></tr></thead><tbody>'
++[
+ ["&ldquo;Windows protected your PC&rdquo; when opening GO-LIVE.bat","The file is unsigned and came from a download.","Click <b>More info</b> then <b>Run anyway</b>. Or unblock the zip first (step A1)."],
+ ["The window flashes and closes","Started from inside the zip viewer.","Extract the zip first, then run GO-LIVE.bat from the folder."],
+ ["&ldquo;package.json was not found&rdquo;","Wrong folder level.","Run it from the folder that contains package.json."],
+ ["Node, Git or gh &ldquo;installed but cannot see it&rdquo;","Windows needs a new window to see new programs.","Close the window and run again."],
+ ["gh: Bad credentials / HTTP 401","An old GH_TOKEN variable overrides your login.","The batch file ignores it per run. Remove it in Windows &gt; Environment Variables, or run <code>gh auth login</code>."],
+ ["Push refused: workflow scope","The GitHub login lacks the <code>workflow</code> permission.","<code>gh auth refresh -s workflow</code> then run again."],
+ ["Repository creation failed","Not an owner of the organisation, or SSO not authorised.","Sign in as an organisation owner; click Authorize SSO in the browser; run again."],
+ ["Cloudflare: Authentication error / code 10000","The API token is missing a permission or the wrong zone.","Edit the token (step C3), add the missing row, run again."],
+ ["Zone stays <i>pending</i>","Nameservers at Namecheap are not the two Cloudflare shows.","Re-enter them exactly (Custom DNS). Propagation can take hours. Type Q and resume later."],
+ ["wrangler deploy: route or zone error","Zone not Active, or wrangler is using the limited token.","Finish phase 5. The batch file clears the token for wrangler; log in with <code>npx wrangler login</code>."],
+ ["Forms say verification failed","Turnstile secret or site key mismatch.","Re-copy the secret (Turnstile &gt; Settings) and run <code>GO-LIVE.bat -From worker</code>; check the site key in Console &gt; Integrations."],
+ ["Forms succeed but no email arrives","Resend key missing or domain not verified; Gmail not verified.","Phase 6; Resend &gt; Domains shows Verified; verify the Gmail address (step Z1)."],
+ ["Certificate pending for a long time","GitHub is still checking DNS.","Wait 10 to 20 minutes; <code>GO-LIVE.bat -From domain</code>. Keep the 4 A records pointing to GitHub and the proxy OFF until it is approved."],
+ ["Browser shows error 525 or 526","Proxy is on but GitHub has no certificate yet.","Cloudflare &gt; DNS: set the A, AAAA and www records to <b>DNS only</b>; wait for the certificate; switch them back on."],
+ ["Redirect loop","SSL mode is Flexible.","Cloudflare &gt; SSL/TLS &gt; Overview: <b>Full (strict)</b>."],
+ ["Console says &ldquo;not set up&rdquo;","Zero Trust or the Access app is missing, or <code>wrangler.toml</code> has an empty AUD.","Do step C2; <code>GO-LIVE.bat -From cloudflare</code>; then <code>-From worker</code>."],
+ ["Site looks right but a page reloads blank","A cached old build.","Hard refresh (Ctrl+F5). Check the Actions run finished green."],
+ ["A deploy fails in Actions","See the failing step in the window or the Actions tab.","Send me the failing step. The previous live version stays up."]
+].map(function(r){return '<tr><td>'+r[0]+'</td><td>'+r[1]+'</td><td>'+r[2]+'</td></tr>'}).join("")
++'</tbody></table>';
+
+var REF_ROLLBACK=''
++'<dl class="kv">'
++'<dt>Hold the site back</dt><dd>GitHub &gt; repository &gt; Settings &gt; Secrets and variables &gt; Actions &gt; Variables: set <code>VITE_SITE_LIVE</code> to <code>false</code>, then Actions &gt; Deploy &gt; Run workflow. Every page becomes noindex and robots disallows everything.</dd>'
++'<dt>Bad content change</dt><dd>Console &gt; Versions &gt; Restore the previous version, then Publish. Or Console &gt; Versions &gt; Download backup first if you want a copy.</dd>'
++'<dt>Bad deploy</dt><dd>Actions &gt; an earlier green run &gt; Re-run all jobs. Or revert the commit and push.</dd>'
++'<dt>Header rule breaks something</dt><dd>Cloudflare &gt; Rules &gt; Transform Rules &gt; disable <i>Tophcomm security headers</i>. The same policy still applies from the page itself.</dd>'
++'<dt>Domain problem</dt><dd>Cloudflare &gt; DNS: set the three records to DNS only; GitHub &gt; Settings &gt; Pages: remove the custom domain. The site stays at the github.io address.</dd>'
++'<dt>Suspected admin compromise</dt><dd>Cloudflare Zero Trust &gt; Access &gt; revoke sessions; rotate Worker secrets; see <code>docs/OPERATIONS.md</code>.</dd>'
++'</dl>';
+
+var REF_TIMELINE=''
++'<table class="t"><thead><tr><th>When</th><th>What</th><th>Time</th></tr></thead><tbody>'
++'<tr><td>Before</td><td>Open the accounts (A), unzip, fill section 0, run <code>GO-LIVE.bat -Plan</code></td><td>30 to 45 min</td></tr>'
++'<tr><td>Phases 1 to 4</td><td>Tools, build, GitHub</td><td>15 to 25 min</td></tr>'
++'<tr><td>Phase 5</td><td>Cloudflare, plus the nameserver wait</td><td>10 min to a few hours</td></tr>'
++'<tr><td>Phases 6 to 10</td><td>Email, headers, Worker, deploy</td><td>20 to 30 min</td></tr>'
++'<tr><td>Phase 11</td><td>Certificate and HTTPS</td><td>5 to 20 min</td></tr>'
++'<tr><td>Phase 12 and C</td><td>Live checks and your follow-ups</td><td>15 min</td></tr>'
++'</tbody></table>'
++'<p class="hint"><b>The long pole is the Namecheap nameserver change.</b> Start it first (steps C1 then phase 5) so that the rest is not waiting on it.</p>';
+
+/* ---- Report back section */
+var REPORT_HTML=''
++'<p class="hint">When you are done, or when something stops, press <b>Build report</b>, copy it and paste it into the chat. It includes your ticks and notes. It never includes secrets.</p>'
++'<div id="statusRows"></div>'
++'<div class="field wide" style="margin-top:14px"><label for="r-notes">Anything else I should know</label><textarea id="r-notes" spellcheck="true"></textarea></div>'
++'<div class="field wide" style="margin-top:12px"><label for="r-log">If a phase stopped: paste the last 30 lines from the window</label><textarea id="r-log" spellcheck="false" style="font:12.5px/1.5 ui-monospace,Consolas,monospace"></textarea><div class="hint">Look through it first. It should contain no keys, but remove anything that looks like one.</div><div class="err" id="e-log" role="alert"></div></div>'
++'<div class="sectionfoot"><span class="status" id="repStatus" role="status" aria-live="polite"></span><span style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" type="button" id="repBuild">Build report</button><button class="btn" type="button" id="repCopy" disabled>Copy report</button></span></div>'
++'<textarea id="repOut" readonly aria-label="Report to paste into the chat" style="margin-top:12px;min-height:220px;width:100%;font:12.5px/1.5 ui-monospace,Consolas,monospace" hidden></textarea>';
+
+var ALL=[
+ {id:"inputs",title:"0. Settings file for the batch (public values only)",chip:"You",desc:"Fill this once. It creates go-live.config.json so the batch file does not have to ask.",html:INPUTS_HTML},
+ SECTIONS[0],SECTIONS[1],SECTIONS[2],
+ {id:"flags",title:"D. Running the batch file: options",chip:"Reference",desc:"",html:REF_FLAGS},
+ {id:"secrets",title:"E. Where every value goes",chip:"Reference",desc:"What is secret, what is public, and where each lands. Nothing secret is ever written to disk or committed.",html:REF_ACCOUNTS},
+ {id:"dns",title:"F. DNS records at the end",chip:"Reference",desc:"What the bootstrap and the batch file create in Cloudflare.",html:REF_DNS},
+ {id:"mail",title:"G. Email addresses",chip:"Reference",desc:"",html:REF_MAIL},
+ {id:"verify",title:"H. How to know it worked",chip:"Reference",desc:"The batch file runs most of these itself; you do the last three.",html:REF_CHECKS},
+ {id:"trouble",title:"I. If something goes wrong",chip:"Reference",desc:"Symptom, cause, fix. Anything not here: send me the last 30 lines of the window.",html:REF_TROUBLE},
+ {id:"rollback",title:"J. Undo and hold-back",chip:"Reference",desc:"Everything is reversible. Nothing here loses data.",html:REF_ROLLBACK},
+ {id:"timeline",title:"K. Timeline for the day",chip:"Reference",desc:"",html:REF_TIMELINE},
+ {id:"report",title:"L. Report back to Claude",chip:"You",desc:"One paste tells me exactly where you are.",html:REPORT_HTML}
+];
+
+var out="",toc="";
+ALL.forEach(function(sec){out+=sectionHtml(sec);toc+='<a href="#'+sec.id+'" data-toc="'+sec.id+'"><span class="dot"></span>'+sec.title.replace(/^[0-9A-L]+\.\s*/,"")+'</a>'});
+$("#sections").innerHTML=out;$("#toc").innerHTML=toc;
+
+/* ---------------------------------------------------------------- behaviour */
+function progress(){
+  var boxes=$$('input[data-step]'),n=boxes.filter(function(b){return b.checked}).length;
+  $("#progText").textContent=n+" of "+boxes.length+" steps ticked";
+  var pct=boxes.length?Math.round(n/boxes.length*100):0;
+  $("#meterFill").style.width=pct+"%";$("#meter").setAttribute("aria-valuenow",String(pct));
+  ALL.forEach(function(sec){
+    if(!sec.steps)return;var a=$$('#'+sec.id+' input[data-step]'),all=a.length&&a.every(function(b){return b.checked});
+    var l=$('[data-toc="'+sec.id+'"]');if(l)l.classList.toggle("done",!!all);
+  });
+}
+document.addEventListener("change",function(e){
+  var t=e.target;if(t&&t.matches&&t.matches("input[data-step]")){saved["s:"+t.getAttribute("data-step")]=t.checked;persist();var li=t.closest(".step");if(li)li.classList.toggle("done",t.checked);progress()}
+});
+document.addEventListener("click",function(e){
+  var b=e.target.closest&&e.target.closest("[data-copy]");if(b){copy(b.getAttribute("data-copy"),"Command")}
+});
+progress();
+
+/* theme */
+var themeBtn=$("#themeBtn");
+function setTheme(t){document.documentElement.setAttribute("data-theme",t);try{localStorage.setItem("tc-runbook-theme",t)}catch(e){}themeBtn.textContent=t==="dark"?"Light":"Dark";themeBtn.setAttribute("aria-label","Switch to "+(t==="dark"?"light":"dark")+" theme")}
+themeBtn.addEventListener("click",function(){setTheme(document.documentElement.getAttribute("data-theme")==="dark"?"light":"dark")});
+setTheme(document.documentElement.getAttribute("data-theme"));
+$("#printBtn").addEventListener("click",function(){window.print()});
+
+/* ---- settings file */
+var FIELDS={owner:"#f-owner",repo:"#f-repo",acct:"#f-acct",cal:"#f-cal",ga4:"#f-ga4",cfa:"#f-cfa"};
+var SECRET_RE=[/(^|[^A-Za-z0-9])re_[A-Za-z0-9]{16,}/,/\bsk_(live|test)_/i,/\bghp_[A-Za-z0-9]{20,}|github_pat_/,/-----BEGIN/,/^[A-Za-z0-9_-]{40}$/,/bearer\s+\S{20,}/i,/AKIA[0-9A-Z]{16}/];
+function looksSecret(v){return SECRET_RE.some(function(r){return r.test(v)})}
+function readCfg(){
+  var v={};Object.keys(FIELDS).forEach(function(k){v[k]=$(FIELDS[k]).value.trim()});
+  v.full=$("#o-full").checked;v.csp=$("#o-csp").checked;return v;
+}
+function validate(v,show){
+  var bad=false;
+  function setErr(id,msg){var e=$("#e-"+id);if(e)e.textContent=show?msg:"";var f=$(FIELDS[id]);if(f)f.setAttribute("aria-invalid",msg&&show?"true":"false");if(msg)bad=true}
+  setErr("owner",/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/.test(v.owner)?"":"GitHub names use letters, numbers and single hyphens.");
+  setErr("repo",/^[A-Za-z0-9._-]{1,100}$/.test(v.repo)?"":"Letters, numbers, dots, hyphens and underscores only.");
+  setErr("acct",/^[a-f0-9]{32}$/i.test(v.acct)?"":"The Account ID is exactly 32 letters and numbers (0-9, a-f).");
+  setErr("cal",!v.cal||/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)?$/.test(v.cal)?"":"Use the form username/event-name.");
+  setErr("ga4",!v.ga4||/^G-[A-Z0-9]{6,14}$/.test(v.ga4)?"":"Looks like G- followed by letters and numbers.");
+  setErr("cfa",!v.cfa||/^[a-f0-9]{32}$/i.test(v.cfa)?"":"The Web Analytics token is 32 hex characters.");
+  Object.keys(FIELDS).forEach(function(k){if(v[k]&&looksSecret(v[k])){var e=$("#e-"+k);if(e)e.textContent="That looks like a secret key. Secrets are never typed here.";bad=true;v.__secret=true}});
+  return !bad;
+}
+function cfgObject(v){
+  var o={owner:v.owner,repo:v.repo,cloudflareAccountId:v.acct};
+  if(v.cal)o.calLink=v.cal;if(v.ga4)o.ga4Id=v.ga4;if(v.cfa)o.cfAnalyticsToken=v.cfa;
+  o.runFullTests=v.full;o.cspReportOnly=v.csp;o.zoneWaitMinutes=60;return o;
+}
+function refreshCfg(show){
+  var v=readCfg(),ok=validate(v,show);
+  $("#cfgPreview").textContent=JSON.stringify(cfgObject(v),null,2);
+  $("#cfgStatus").textContent=ok?"Settings look right.":(v.__secret?"A secret was detected. Remove it.":"Fill in or fix the marked fields.");
+  $("#cfgCopy").disabled=!ok;$("#cfgDl").disabled=!ok;
+  saved.cfg=v;persist();return ok;
+}
+if(saved.cfg){var sv=saved.cfg;Object.keys(FIELDS).forEach(function(k){if(typeof sv[k]==="string")$(FIELDS[k]).value=sv[k]});$("#o-full").checked=!!sv.full;$("#o-csp").checked=!!sv.csp}
+$$("#inputs input").forEach(function(i){i.addEventListener("input",function(){refreshCfg(true)});i.addEventListener("change",function(){refreshCfg(true)})});
+refreshCfg(false);
+$("#cfgCopy").addEventListener("click",function(){if(refreshCfg(true))copy(JSON.stringify(cfgObject(readCfg()),null,2),"Settings")});
+$("#cfgDl").addEventListener("click",function(){
+  if(!refreshCfg(true))return;
+  var blob=new Blob([JSON.stringify(cfgObject(readCfg()),null,2)+"\n"],{type:"application/json"});
+  var a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="go-live.config.json";document.body.appendChild(a);a.click();document.body.removeChild(a);setTimeout(function(){URL.revokeObjectURL(a.href)},2000);
+  toast("Saved go-live.config.json. Put it in the project folder.");
+});
+
+/* ---- report */
+var PH=[["preflight","1 Preflight"],["verify","2 Verify build"],["github","4 GitHub"],["cloudflare","5 Cloudflare"],["email","6 Email sending"],["headers","7 Security headers"],["worker","8 Worker"],["deploy","10 Deploy"],["domain","11 Domain and HTTPS"],["checks","12 Live checks"]];
+$("#statusRows").innerHTML=PH.map(function(p){return '<div class="statusrow"><label for="st-'+p[0]+'">'+p[1]+'</label><select id="st-'+p[0]+'"><option value="">Not started</option><option>Done</option><option>Done with warnings</option><option>Stopped</option><option>Skipped</option></select></div>'}).join("");
+PH.forEach(function(p){var s=$("#st-"+p[0]);if(saved["st:"+p[0]])s.value=saved["st:"+p[0]];s.addEventListener("change",function(){saved["st:"+p[0]]=s.value;persist()})});
+$("#r-notes").value=saved.notes||"";$("#r-notes").addEventListener("input",function(){saved.notes=this.value;persist()});
+$("#repBuild").addEventListener("click",function(){
+  var log=$("#r-log").value,bad=/\bre_[A-Za-z0-9]{16,}|ghp_[A-Za-z0-9]{20,}|github_pat_|-----BEGIN|\b(?![a-f0-9]{40}\b)[A-Za-z0-9_-]{40}\b/.test(log);
+  if(bad){$("#e-log").textContent="The pasted text contains something that looks like a key. Remove it and try again.";return}
+  $("#e-log").textContent="";
+  var v=readCfg(),lines=["# Go-live report","Generated: "+new Date().toISOString().replace("T"," ").slice(0,16)+" UTC","","## Settings (public)","- GitHub: "+v.owner+"/"+v.repo,"- Cloudflare Account ID: "+(v.acct||"(not set)"),"- Cal.com: "+(v.cal||"(none)")+"   GA4: "+(v.ga4||"(none)")+"   CF Analytics: "+(v.cfa?"set":"(none)"),"- Full tests: "+(v.full?"yes":"no")+"   CSP report-only: "+(v.csp?"yes":"no"),"","## Phases"];
+  PH.forEach(function(p){lines.push("- "+p[1]+": "+($("#st-"+p[0]).value||"Not started"))});
+  var ticked=$$('input[data-step]').filter(function(b){return b.checked}).length,all=$$('input[data-step]').length;
+  lines.push("","## Steps ticked: "+ticked+" of "+all);
+  var open=$$('input[data-step]').filter(function(b){return !b.checked}).map(function(b){var l=$("#lbl-"+b.getAttribute("data-step"));return "- "+(l?l.textContent:b.getAttribute("data-step"))});
+  if(open.length)lines.push("Not yet ticked:",open.join("\n"));
+  var n=$("#r-notes").value.trim();if(n)lines.push("","## Notes",n);
+  if(log.trim())lines.push("","## Last lines from the window","```",log.trim(),"```");
+  var o=$("#repOut");o.hidden=false;o.value=lines.join("\n");$("#repCopy").disabled=false;$("#repStatus").textContent="Report built. Copy it and paste it into the chat.";
+});
+$("#repCopy").addEventListener("click",function(){copy($("#repOut").value,"Report")});
+})();
+</script>
+</body>
+</html>

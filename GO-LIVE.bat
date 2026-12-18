@@ -1,0 +1,788 @@
+@echo off
+setlocal EnableExtensions
+title Tophcomm Systems - Go Live
+cd /d "%~dp0"
+set "GOLIVE_ROOT=%~dp0"
+set "GOLIVE_SELF=%~f0"
+set "GOLIVE_ARGS=%*"
+echo.
+echo   Tophcomm Systems ^| FS Softwares  -  one-click go-live
+echo   Folder: %~dp0
+echo.
+if not exist "%~dp0package.json" (
+  echo   package.json was not found next to this file.
+  echo   Unzip the whole project first, then double-click GO-LIVE.bat inside the project folder.
+  pause
+  exit /b 2
+)
+where powershell >nul 2>nul
+if errorlevel 1 (
+  echo   Windows PowerShell was not found on this computer.
+  pause
+  exit /b 3
+)
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$t=[IO.File]::ReadAllText($env:GOLIVE_SELF); $i=$t.IndexOf('::PS'+'-BEGIN'); $sb=[ScriptBlock]::Create($t.Substring($i+10)); $h=@{}; $a=@($env:GOLIVE_ARGS -split '\s+' | Where-Object { $_ }); for($k=0;$k -lt $a.Count;$k++){ $n=$a[$k].TrimStart('-'); if($n -eq 'From' -and ($k+1) -lt $a.Count){ $k++; $h['From']=$a[$k] } else { $h[$n]=$true } }; & $sb @h"
+set "RC=%ERRORLEVEL%"
+echo.
+if "%RC%"=="0" (
+  echo   Finished. The log is in the go-live-logs folder.
+) else (
+  echo   Stopped. Read the message above, fix it, then double-click GO-LIVE.bat again: it resumes where it stopped.
+)
+pause
+exit /b %RC%
+::PS-BEGIN
+# Tophcomm Systems | FS Softwares - go-live engine.
+# Normally started by GO-LIVE.bat (which embeds this file). It can also be run directly:
+#   powershell -NoProfile -ExecutionPolicy Bypass -File go-live\go-live.ps1 [-Plan] [-Yes] [-From <phase>] [-Force]
+#
+# It walks the whole launch in order and can be re-run at any point: finished phases are skipped (see -Force / -From).
+# SECRETS (Cloudflare API token, Turnstile secret, Resend key) are typed into this window, held in memory only,
+# and sent straight to Cloudflare / the Worker. They are never written to disk, to the log or to git.
+# Public values it learns (KV id, Turnstile site key, Access AUD) are kept in .go-live-state.json (git-ignored).
+#
+# Phases: preflight, verify, inputs, github, cloudflare, email, headers, worker, vars, deploy, domain, checks
+#
+# NOTE: written for Windows PowerShell 5.1 and PowerShell 7. ASCII only on purpose (it is embedded in a .bat file).
+param(
+  [switch]$Plan,
+  [switch]$Yes,
+  [string]$From = '',
+  [switch]$Force,
+  [switch]$CspReportOnly
+)
+
+$ErrorActionPreference = 'Stop'
+try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch { }
+
+# ------------------------------------------------------------------ constants
+$Domain      = 'tophcomm.systems'
+$ForwardTo   = 'ffs.fssoftwares@gmail.com'
+$Phases      = @('preflight','verify','inputs','github','cloudflare','email','headers','worker','vars','deploy','domain','checks')
+$CfBase      = if ($env:GOLIVE_CF_API) { $env:GOLIVE_CF_API } else { 'https://api.cloudflare.com/client/v4' }
+$ResendBase  = if ($env:GOLIVE_RESEND_API) { $env:GOLIVE_RESEND_API } else { 'https://api.resend.com' }
+$SiteBase    = if ($env:GOLIVE_SITE_BASE) { $env:GOLIVE_SITE_BASE } else { "https://$Domain" }
+$FormsBase   = if ($env:GOLIVE_FORMS_BASE) { $env:GOLIVE_FORMS_BASE } else { "https://forms.$Domain" }
+$Root        = if ($env:GOLIVE_ROOT) { $env:GOLIVE_ROOT } else { Split-Path -Parent $PSScriptRoot }
+$Root        = $Root.TrimEnd('\','/')
+$StateFile   = Join-Path $Root '.go-live-state.json'
+$ConfigFile  = Join-Path $Root 'go-live.config.json'
+$LogDir      = Join-Path $Root 'go-live-logs'
+$script:CfToken = ''
+$script:ResendKey = ''
+$script:Results = New-Object System.Collections.ArrayList
+
+if (-not (Test-Path -LiteralPath (Join-Path $Root 'package.json'))) {
+  Write-Host "package.json not found in $Root. Run GO-LIVE.bat from the unzipped project folder." -ForegroundColor Red
+  exit 2
+}
+Set-Location -LiteralPath $Root
+
+# ------------------------------------------------------------------ output helpers
+function Write-Phase([string]$n, [string]$title) { Write-Host ''; Write-Host ('=' * 78) -ForegroundColor DarkCyan; Write-Host ("  PHASE {0}  {1}" -f $n, $title) -ForegroundColor Cyan; Write-Host ('=' * 78) -ForegroundColor DarkCyan }
+function Write-Info([string]$m) { Write-Host "  $m" }
+function Write-Ok([string]$m)   { Write-Host "  [ OK ] $m" -ForegroundColor Green }
+function Write-Warn2([string]$m){ Write-Host "  [WARN] $m" -ForegroundColor Yellow; [void]$script:Results.Add("WARN  $m") }
+function Write-Bad([string]$m)  { Write-Host "  [FAIL] $m" -ForegroundColor Red }
+function Write-PlanLine([string]$m) { Write-Host "  [plan] $m" -ForegroundColor Magenta }
+function Stop-GoLive([string]$m, [string]$fix) {
+  Write-Host ''
+  Write-Bad $m
+  if ($fix) { Write-Host "  What to do: $fix" -ForegroundColor Yellow }
+  Write-Host '  Fix that, then run GO-LIVE.bat again. It resumes where it stopped.' -ForegroundColor Yellow
+  throw 'GOLIVE_STOP'
+}
+
+# ------------------------------------------------------------------ state and config
+$State = @{}
+if (Test-Path -LiteralPath $StateFile) {
+  try { $o = Get-Content -LiteralPath $StateFile -Raw | ConvertFrom-Json; foreach ($p in $o.PSObject.Properties) { $State[$p.Name] = $p.Value } } catch { $State = @{} }
+}
+if (-not $State.ContainsKey('done')) { $State['done'] = @() }
+function Save-State { if (-not $Plan) { ($State | ConvertTo-Json -Depth 6) | Set-Content -LiteralPath $StateFile -Encoding ASCII } }
+function Is-Done([string]$p) { return (@($State['done']) -contains $p) -and -not $Force }
+function Mark-Done([string]$p) { if (-not $Plan -and -not (@($State['done']) -contains $p)) { $State['done'] = @($State['done']) + $p; Save-State } }
+function Get-State([string]$k, $default = '') { if ($State.ContainsKey($k) -and $null -ne $State[$k]) { return $State[$k] } else { return $default } }
+function Set-State([string]$k, $v) { $State[$k] = $v; Save-State }
+
+$Config = @{}
+if (Test-Path -LiteralPath $ConfigFile) {
+  try { $o = Get-Content -LiteralPath $ConfigFile -Raw | ConvertFrom-Json; foreach ($p in $o.PSObject.Properties) { $Config[$p.Name] = $p.Value } } catch { Write-Host "  go-live.config.json could not be read: $($_.Exception.Message)" -ForegroundColor Yellow }
+}
+function Cfg([string]$k, $default = '') { if ($Config.ContainsKey($k) -and $null -ne $Config[$k] -and "$($Config[$k])" -ne '') { return $Config[$k] } else { return $default } }
+
+# ------------------------------------------------------------------ prompts
+function Ask([string]$prompt, [string]$default = '') {
+  if ($Yes) { return $default }
+  $suffix = ''
+  if ($default) { $suffix = " [$default]" }
+  $a = Read-Host "  $prompt$suffix"
+  if ([string]::IsNullOrWhiteSpace($a)) { return $default }
+  return $a.Trim()
+}
+function Confirm-Step([string]$q, [bool]$default = $true) {
+  if ($Yes) { return $default }
+  $d = if ($default) { 'Y/n' } else { 'y/N' }
+  $a = Read-Host "  $q ($d)"
+  if ([string]::IsNullOrWhiteSpace($a)) { return $default }
+  return ($a.Trim().ToLower().StartsWith('y'))
+}
+function Pause-Step([string]$msg) {
+  if ($Yes) { return }
+  [void](Read-Host "  $msg  (press Enter to continue)")
+}
+function Ask-Secret([string]$prompt, [string]$envName) {
+  $fromEnv = [Environment]::GetEnvironmentVariable($envName)
+  if ($fromEnv) { return $fromEnv }
+  if ($Yes) { return '' }
+  $s = Read-Host "  $prompt (typing is hidden; Enter to skip)" -AsSecureString
+  $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($s)
+  try { return [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr) }
+}
+
+# ------------------------------------------------------------------ native commands
+function Refresh-Path {
+  $m = [Environment]::GetEnvironmentVariable('Path', 'Machine'); $u = [Environment]::GetEnvironmentVariable('Path', 'User')
+  $env:Path = (@($m, $u) | Where-Object { $_ }) -join ';'
+}
+function Have([string]$exe) { return [bool](Get-Command $exe -ErrorAction SilentlyContinue) }
+
+# Runs a command, shows its output (dimmed) and returns @{Code; Out}. Never throws on a non-zero exit.
+function Invoke-Native {
+  param([string]$Exe, [string[]]$Arguments = @(), [switch]$Quiet, $StdIn = $null)
+  if (-not (Have $Exe)) { return [pscustomobject]@{ Code = 127; Out = "$Exe was not found" } }
+  $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+  $lines = New-Object System.Collections.ArrayList
+  $code = 0
+  try {
+    if ($null -ne $StdIn) { $raw = $StdIn | & $Exe @Arguments 2>&1 } else { $raw = & $Exe @Arguments 2>&1 }
+    foreach ($l in $raw) { $s = "$l"; [void]$lines.Add($s); if (-not $Quiet) { Write-Host "      $s" -ForegroundColor DarkGray } }
+    $code = $LASTEXITCODE
+  } finally { $ErrorActionPreference = $old }
+  if ($null -eq $code) { $code = 0 }
+  return [pscustomobject]@{ Code = [int]$code; Out = ($lines -join "`n") }
+}
+# For commands that ask questions or open a browser (gh auth login, wrangler login): output goes straight to the window.
+function Invoke-Interactive {
+  param([string]$Exe, [string[]]$Arguments = @())
+  $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+  try { & $Exe @Arguments } finally { $ErrorActionPreference = $old }
+  if ($null -eq $LASTEXITCODE) { return 0 }
+  return [int]$LASTEXITCODE
+}
+function Must([string]$what, $r, [string]$fix = '') { if ($r.Code -ne 0) { Stop-GoLive "$what failed (exit code $($r.Code))." $fix } }
+
+# ------------------------------------------------------------------ Cloudflare and Resend REST
+function Read-ApiError($err) {
+  $msg = $err.Exception.Message
+  try { if ($err.ErrorDetails -and $err.ErrorDetails.Message) { return $err.ErrorDetails.Message } } catch { }
+  try {
+    $resp = $err.Exception.Response
+    if ($resp) { $sr = New-Object IO.StreamReader($resp.GetResponseStream()); $t = $sr.ReadToEnd(); if ($t) { return $t } }
+  } catch { }
+  return $msg
+}
+function Cf {
+  param([string]$Method, [string]$Path, $Body = $null, [switch]$AllowFail)
+  $p = @{ Method = $Method; Uri = "$CfBase$Path"; Headers = @{ Authorization = "Bearer $($script:CfToken)" }; ContentType = 'application/json'; ErrorAction = 'Stop' }
+  if ($null -ne $Body) { $p['Body'] = (ConvertTo-Json -InputObject $Body -Depth 12 -Compress) }
+  try {
+    $r = Invoke-RestMethod @p
+    if ($r.PSObject.Properties.Name -contains 'success' -and -not $r.success) { throw ("Cloudflare: " + (($r.errors | ForEach-Object { "$($_.code) $($_.message)" }) -join '; ')) }
+    return $r.result
+  } catch {
+    if ($AllowFail) { return $null }
+    throw ("$Method $Path -> " + (Read-ApiError $_))
+  }
+}
+function Resend {
+  param([string]$Method, [string]$Path, $Body = $null, [switch]$AllowFail)
+  $p = @{ Method = $Method; Uri = "$ResendBase$Path"; Headers = @{ Authorization = "Bearer $($script:ResendKey)" }; ContentType = 'application/json'; ErrorAction = 'Stop' }
+  if ($null -ne $Body) { $p['Body'] = (ConvertTo-Json -InputObject $Body -Depth 8 -Compress) }
+  try { return Invoke-RestMethod @p } catch { if ($AllowFail) { return $null }; throw ("Resend $Method $Path -> " + (Read-ApiError $_)) }
+}
+function Get-ZoneId {
+  $accountId = Get-State 'accountId'
+  $z = @(Cf 'GET' "/zones?name=$Domain&account.id=$accountId")
+  if ($z.Count -gt 0) { return $z[0] }
+  return $null
+}
+
+# ------------------------------------------------------------------ transcript
+if (-not $Plan) {
+  try { New-Item -ItemType Directory -Force -Path $LogDir | Out-Null; Start-Transcript -Path (Join-Path $LogDir ("go-live-{0:yyyyMMdd-HHmmss}.log" -f (Get-Date))) | Out-Null } catch { }
+}
+
+function Should-Run([string]$phase) {
+  if ($From) {
+    $iFrom = [array]::IndexOf($Phases, $From); $i = [array]::IndexOf($Phases, $phase)
+    if ($iFrom -lt 0) { Stop-GoLive "Unknown phase '$From'." ("Use one of: " + ($Phases -join ', ')) }
+    return ($i -ge $iFrom)
+  }
+  return -not (Is-Done $phase)
+}
+function Skip-Note([string]$phase) { Write-Host ("  (phase '{0}' already done - skipping. Use -Force or -From {0} to redo it.)" -f $phase) -ForegroundColor DarkGray }
+
+# ================================================================== PHASES
+function Phase-Preflight {
+  Write-Phase 1 'Preflight: tools on this computer'
+  if ($env:OS -ne 'Windows_NT') { Write-Warn2 'This is not Windows. The installer steps (winget) are skipped; install Node 20+, Git and GitHub CLI yourself.' }
+  $need = @(
+    @{ exe = 'node'; id = 'OpenJS.NodeJS.LTS'; name = 'Node.js 20 or newer' },
+    @{ exe = 'git';  id = 'Git.Git';           name = 'Git' },
+    @{ exe = 'gh';   id = 'GitHub.cli';        name = 'GitHub CLI' }
+  )
+  foreach ($t in $need) {
+    if (Have $t.exe) { Write-Ok "$($t.name) found"; continue }
+    if ($Plan) { Write-PlanLine "install $($t.name) with winget ($($t.id))"; continue }
+    if ($env:OS -ne 'Windows_NT' -or -not (Have 'winget')) { Stop-GoLive "$($t.name) is not installed and winget is not available." "Install $($t.name) from its website, then run GO-LIVE.bat again." }
+    Write-Info "Installing $($t.name) (a Windows permission prompt may appear)..."
+    $r = Invoke-Native 'winget' @('install','--id',$t.id,'-e','--silent','--accept-package-agreements','--accept-source-agreements')
+    Refresh-Path
+    if (-not (Have $t.exe)) { Stop-GoLive "$($t.name) was installed but this window cannot see it yet." 'Close this window and double-click GO-LIVE.bat again.' }
+    Write-Ok "$($t.name) installed"
+  }
+  if (Have 'node') {
+    $v = (Invoke-Native 'node' @('--version') -Quiet).Out.Trim()
+    $major = 0
+    if ($v -match 'v(\d+)\.') { $major = [int]$Matches[1] }
+    if ($major -lt 20) { Stop-GoLive "Node $v is too old (20 or newer is needed)." 'Install the current LTS from nodejs.org, then run GO-LIVE.bat again.' }
+    Write-Ok "Node $v"
+  }
+  # git identity (repo-local, only if missing)
+  if ((Have 'git') -and -not $Plan) {
+    $gitReady = Test-Path -LiteralPath (Join-Path $Root '.git')
+    if (-not $gitReady) { Write-Info 'No git repository here yet: creating one.'; Must 'git init' (Invoke-Native 'git' @('init','-b','main')) }
+    $n = (Invoke-Native 'git' @('config','user.name') -Quiet).Out.Trim(); $e = (Invoke-Native 'git' @('config','user.email') -Quiet).Out.Trim()
+    if (-not $n) { [void](Invoke-Native 'git' @('config','user.name', (Ask 'Name for git commits' 'Fritz F. Suarez')) -Quiet) }
+    if (-not $e) { [void](Invoke-Native 'git' @('config','user.email', (Ask 'Email for git commits' $ForwardTo)) -Quiet) }
+    [void](Invoke-Native 'git' @('config','core.autocrlf','false') -Quiet)
+    [void](Invoke-Native 'git' @('branch','-M','main') -Quiet)
+  }
+  # keep logs, state and secrets-bearing files out of git
+  $gi = Join-Path $Root '.gitignore'
+  if ((Test-Path -LiteralPath $gi) -and -not $Plan) {
+    $txt = Get-Content -LiteralPath $gi -Raw
+    $add = @()
+    foreach ($line in @('go-live-logs/', '.go-live-state.json', 'go-live.config.json')) { if ($txt -notmatch [regex]::Escape($line)) { $add += $line } }
+    if ($add.Count) { Add-Content -LiteralPath $gi -Value ("`n# go-live helper (local only)`n" + ($add -join "`n")) -Encoding ASCII }
+  }
+  Mark-Done 'preflight'
+}
+
+function Phase-Verify {
+  Write-Phase 2 'Verify the build before anything goes public'
+  if ($Plan) { Write-PlanLine 'npm ci, typecheck, launch-check, live build, security-check, script and Worker tests'; return }
+  Must 'npm ci' (Invoke-Native 'npm' @('ci','--no-audit','--no-fund')) 'Check your internet connection and run GO-LIVE.bat again.'
+  Must 'Typecheck' (Invoke-Native 'npm' @('run','typecheck')) 'The project does not compile. Do not publish; send me the error text.'
+  [void](Invoke-Native 'node' @('scripts/launch-check.mjs'))
+  $old = $env:VITE_SITE_LIVE; $env:VITE_SITE_LIVE = 'true'
+  try { Must 'Production build' (Invoke-Native 'npm' @('run','build')) 'Send me the error text above.' } finally { $env:VITE_SITE_LIVE = $old }
+  Must 'Security check of the built site' (Invoke-Native 'node' @('scripts/security-check.mjs')) 'A check failed. Do not publish; send me the lines marked FAIL.'
+  Must 'Script tests' (Invoke-Native 'npm' @('run','test:scripts')) 'Send me the error text above.'
+  Must 'Worker tests' (Invoke-Native 'npm' @('run','test:worker')) 'Send me the error text above.'
+  $full = [bool](Cfg 'runFullTests' $false)
+  if (-not $Yes -and -not $full) { $full = Confirm-Step 'Also run the full browser test suite? (about 10 minutes, downloads a test browser)' $false }
+  if ($full) {
+    [void](Invoke-Native 'npx' @('playwright','install','chromium'))
+    Must 'Browser test suite' (Invoke-Native 'npm' @('run','test:e2e')) 'A browser test failed. Send me the lines marked FAIL.'
+  }
+  Write-Ok 'Build, security check and tests passed'
+  Mark-Done 'verify'
+}
+
+function Phase-Inputs {
+  Write-Phase 3 'Inputs (public values only; secrets are asked later, when needed)'
+  $owner = Ask 'GitHub owner (user or organisation)' (Get-State 'owner' (Cfg 'owner' 'ffsfssoftwares-official'))
+  $repo  = Ask 'Repository name' (Get-State 'repo' (Cfg 'repo' 'tophcomm-systems'))
+  $acct  = Ask 'Cloudflare Account ID (dash.cloudflare.com > any site > right column)' (Get-State 'accountId' (Cfg 'cloudflareAccountId' ''))
+  if (-not $acct -and -not $Plan) {
+    Write-Info 'You can find it after creating the Cloudflare account. Open dash.cloudflare.com, click your site (or Account home > the three dots > Copy account ID).'
+    $acct = Ask 'Cloudflare Account ID' ''
+  }
+  if (-not $Plan -and -not $acct) { Stop-GoLive 'The Cloudflare Account ID is needed.' 'Create the Cloudflare account first (see the runbook, step C1), then run again.' }
+  Set-State 'owner' $owner; Set-State 'repo' $repo; Set-State 'accountId' $acct
+  Set-State 'calLink' (Ask 'Cal.com link, like username/event (Enter to skip)' (Get-State 'calLink' (Cfg 'calLink' '')))
+  Set-State 'ga4Id' (Ask 'Google Analytics 4 id, like G-XXXXXXX (Enter to skip)' (Get-State 'ga4Id' (Cfg 'ga4Id' '')))
+  Set-State 'cfAnalytics' (Ask 'Cloudflare Web Analytics token (Enter to skip)' (Get-State 'cfAnalytics' (Cfg 'cfAnalyticsToken' '')))
+  Write-Ok "Repository: $owner/$repo   Domain: $Domain"
+  Mark-Done 'inputs'
+}
+
+function Get-GhScopes { return (Invoke-Native 'gh' @('auth','status') -Quiet).Out }
+function Phase-GitHub {
+  Write-Phase 4 'GitHub: repository, push and Pages'
+  $owner = Get-State 'owner'; $repo = Get-State 'repo'; $full = "$owner/$repo"
+  if ($Plan) { Write-PlanLine "gh auth login (scope workflow); create public repo $full; push main; enable Pages (GitHub Actions); set variables; enable security features"; return }
+
+  # a stale GH_TOKEN in the environment overrides the saved login and causes "Bad credentials"
+  foreach ($n in @('GH_TOKEN','GITHUB_TOKEN')) {
+    $val = [Environment]::GetEnvironmentVariable($n)
+    if ($val) {
+      $t = Invoke-Native 'gh' @('api','user') -Quiet
+      if ($t.Code -ne 0) { Write-Warn2 "$n in your environment is not valid. Ignoring it for this run."; Remove-Item "Env:$n" -ErrorAction SilentlyContinue }
+    }
+  }
+  $st = Invoke-Native 'gh' @('auth','status') -Quiet
+  if ($st.Code -ne 0) {
+    Write-Info 'Signing in to GitHub. A code appears below; your browser opens; paste the code and approve.'
+    $c = Invoke-Interactive 'gh' @('auth','login','--hostname','github.com','--git-protocol','https','--web','--scopes','workflow')
+    if ($c -ne 0) { Stop-GoLive 'GitHub sign-in did not finish.' 'Run GO-LIVE.bat again and complete the browser step.' }
+  } elseif ((Get-GhScopes) -notmatch 'workflow') {
+    Write-Info 'Adding the "workflow" permission (needed to push the deploy workflow).'
+    $c = Invoke-Interactive 'gh' @('auth','refresh','--hostname','github.com','--scopes','workflow')
+    if ($c -ne 0) { Stop-GoLive 'Could not add the workflow permission.' 'Run: gh auth refresh -s workflow   then run GO-LIVE.bat again.' }
+  }
+  [void](Invoke-Native 'gh' @('auth','setup-git') -Quiet)
+  $me = (Invoke-Native 'gh' @('api','user','--jq','.login') -Quiet).Out.Trim()
+  Write-Ok "Signed in to GitHub as $me"
+
+  # the owner must exist
+  while ((Invoke-Native 'gh' @('api',"users/$owner") -Quiet).Code -ne 0) {
+    Write-Bad "GitHub owner '$owner' was not found."
+    if ($Yes) { Stop-GoLive "GitHub owner '$owner' does not exist." 'Fix the owner in go-live.config.json (or create the account / organisation), then run again.' }
+    $owner = Ask 'Type the correct GitHub user or organisation name' $me
+    Set-State 'owner' $owner; $full = "$owner/$repo"
+  }
+
+  # commit anything pending (never secrets: .env*, logs and state are git-ignored)
+  $dirty = (Invoke-Native 'git' @('status','--porcelain') -Quiet).Out.Trim()
+  if ($dirty) {
+    Write-Info 'Committing pending local changes.'
+    [void](Invoke-Native 'git' @('add','-A') -Quiet)
+    Must 'git commit' (Invoke-Native 'git' @('commit','-m','Go-live preparation')) 'Check git user.name and user.email.'
+  }
+
+  $exists = ((Invoke-Native 'gh' @('repo','view',$full) -Quiet).Code -eq 0)
+  if (-not $exists) {
+    Write-Info "Creating the public repository $full (free GitHub Pages needs a public repo; secrets are never in it)."
+    $r = Invoke-Native 'gh' @('repo','create',$full,'--public','--description','Tophcomm Systems and FS Softwares website')
+    Must 'Repository creation' $r "Sign in as an owner of '$owner' (organisation owners only), approve any SAML/SSO prompt in the browser, then run again."
+  } else { Write-Ok "Repository $full already exists" }
+  $url = "https://github.com/$full.git"
+  $remote = (Invoke-Native 'git' @('remote','get-url','origin') -Quiet)
+  if ($remote.Code -ne 0) { [void](Invoke-Native 'git' @('remote','add','origin',$url) -Quiet) }
+  elseif ($remote.Out.Trim() -ne $url) { [void](Invoke-Native 'git' @('remote','set-url','origin',$url) -Quiet) }
+
+  # variables first, so the first build already has them
+  Set-GhVariables $full
+  Must 'git push' (Invoke-Native 'git' @('push','-u','origin','main')) 'If it says the workflow scope is missing run: gh auth refresh -s workflow'
+  Write-Ok 'Code pushed'
+
+  # Pages source = GitHub Actions
+  $pg = Invoke-Native 'gh' @('api','-X','POST',"repos/$full/pages",'-f','build_type=workflow') -Quiet
+  if ($pg.Code -ne 0) { [void](Invoke-Native 'gh' @('api','-X','PUT',"repos/$full/pages",'-f','build_type=workflow') -Quiet) }
+  $chk = Invoke-Native 'gh' @('api',"repos/$full/pages",'--jq','.build_type') -Quiet
+  if ($chk.Out.Trim() -ne 'workflow') { Write-Warn2 'Could not confirm the Pages source. Set it by hand: repository Settings > Pages > Source = GitHub Actions.' } else { Write-Ok 'Pages source is GitHub Actions' }
+
+  # best-effort free security features
+  [void](Invoke-Native 'gh' @('api','-X','PUT',"repos/$full/vulnerability-alerts") -Quiet)
+  [void](Invoke-Native 'gh' @('api','-X','PUT',"repos/$full/automated-security-fixes") -Quiet)
+  $sec = '{"security_and_analysis":{"secret_scanning":{"status":"enabled"},"secret_scanning_push_protection":{"status":"enabled"}}}'
+  $sr = Invoke-Native 'gh' @('api','-X','PATCH',"repos/$full",'--input','-') -Quiet -StdIn $sec
+  if ($sr.Code -eq 0) { Write-Ok 'Secret scanning, push protection and Dependabot alerts enabled' } else { Write-Warn2 'Could not enable secret scanning automatically. Turn it on: repository Settings > Code security.' }
+  Mark-Done 'github'
+}
+
+function Set-GhVariables([string]$full) {
+  $vars = [ordered]@{ VITE_FORMS_ENDPOINT = $FormsBase; VITE_SITE_LIVE = 'true' }
+  if (Get-State 'turnstileSiteKey') { $vars['VITE_TURNSTILE_SITE_KEY'] = Get-State 'turnstileSiteKey' }
+  if (Get-State 'calLink')     { $vars['VITE_CAL_LINK'] = Get-State 'calLink' }
+  if (Get-State 'ga4Id')       { $vars['VITE_GA4_ID'] = Get-State 'ga4Id' }
+  if (Get-State 'cfAnalytics') { $vars['VITE_CF_ANALYTICS_TOKEN'] = Get-State 'cfAnalytics' }
+  foreach ($k in $vars.Keys) {
+    $r = Invoke-Native 'gh' @('variable','set',$k,'--repo',$full,'--body',[string]$vars[$k]) -Quiet
+    if ($r.Code -ne 0) { Stop-GoLive "Could not set the GitHub variable $k." 'Check you are an admin of the repository, then run again.' }
+  }
+  Write-Ok ("GitHub variables set: " + ($vars.Keys -join ', '))
+}
+
+function Phase-Cloudflare {
+  Write-Phase 5 'Cloudflare: zone, DNS, email routing, KV, Turnstile, Access'
+  if ($Plan) { Write-PlanLine 'check token, find or create the zone, wait for Active, run cloudflare-bootstrap (plan, then apply with --write-wrangler)'; return }
+  $accountId = Get-State 'accountId'
+  if (-not $script:CfToken) {
+    Write-Info 'Create an API token (runbook step C3), then paste it here. It is held in memory only.'
+    $script:CfToken = Ask-Secret 'Cloudflare API token' 'GOLIVE_CF_TOKEN'
+  }
+  if (-not $script:CfToken) { Stop-GoLive 'A Cloudflare API token is needed.' 'See runbook step C3 for the exact permissions, then run again.' }
+  $v = Cf 'GET' '/user/tokens/verify' -AllowFail
+  if (-not $v) { $v = Cf 'GET' "/accounts/$accountId/tokens/verify" -AllowFail }
+  if (-not $v -or $v.status -ne 'active') { Stop-GoLive 'Cloudflare did not accept that API token.' 'Create a new token with the permissions in runbook step C3 and run again.' }
+  Write-Ok 'Cloudflare token accepted'
+
+  $zone = Get-ZoneId
+  if (-not $zone) {
+    Write-Info "The site $Domain is not in this Cloudflare account yet. Trying to add it."
+    $zone = Cf 'POST' '/zones' @{ name = $Domain; account = @{ id = $accountId }; type = 'full' } -AllowFail
+    if (-not $zone) { Stop-GoLive "Could not add $Domain automatically." "In Cloudflare click 'Add a site', enter $Domain, choose the Free plan, then run again." }
+    Write-Ok "Added $Domain to Cloudflare"
+  }
+  Set-State 'zoneId' $zone.id
+  if ($zone.status -ne 'active') {
+    $ns = @($zone.name_servers) -join '  and  '
+    Write-Host ''
+    Write-Host "  MANUAL STEP (Namecheap): set the nameservers for $Domain to:" -ForegroundColor Yellow
+    Write-Host "     $ns" -ForegroundColor Yellow
+    Write-Info 'Namecheap > Domain List > Manage > Nameservers > Custom DNS > paste both > tick to save.'
+    $limit = [int](Cfg 'zoneWaitMinutes' 60); $waited = 0
+    while ($true) {
+      $zone = Get-ZoneId
+      if ($zone.status -eq 'active') { break }
+      if ($Yes) { if ($waited -ge $limit) { Stop-GoLive "The zone is still '$($zone.status)'." 'Finish the Namecheap nameserver change, then run again.' }; Start-Sleep -Seconds 30; $waited += 0.5; continue }
+      $a = Read-Host "  Zone status is '$($zone.status)'. Press Enter to check again, or type Q to stop and resume later"
+      if ($a -and $a.Trim().ToLower().StartsWith('q')) { Stop-GoLive 'Waiting for the nameserver change.' 'Once Cloudflare shows Active, run GO-LIVE.bat again.' }
+    }
+  }
+  Write-Ok "Zone $Domain is active"
+
+  # Zero Trust (Access protects the console)
+  while ($true) {
+    $org = Cf 'GET' "/accounts/$accountId/access/organizations" -AllowFail
+    if ($org -and $org.auth_domain) { Set-State 'accessTeamDomain' $org.auth_domain; Write-Ok "Zero Trust team: $($org.auth_domain)"; break }
+    Write-Warn2 'Zero Trust is not set up on this Cloudflare account.'
+    Write-Info 'Open https://one.dash.cloudflare.com , choose a team name, pick the Free plan (a payment card may be asked for verification; Free is $0).'
+    if ($Yes) { break }
+    $a = Read-Host '  Press Enter when done, or type S to skip (the console will say "not set up" until you finish this)'
+    if ($a -and $a.Trim().ToLower().StartsWith('s')) { break }
+  }
+
+  # the bootstrap script (idempotent)
+  $env:CLOUDFLARE_API_TOKEN = $script:CfToken; $env:CLOUDFLARE_ACCOUNT_ID = $accountId
+  try {
+    Write-Info 'Showing what the bootstrap will change (plan only):'
+    Must 'Bootstrap plan' (Invoke-Native 'node' @('scripts/cloudflare-bootstrap.mjs','--plan')) 'Read the error above. Usually a missing token permission (runbook step C3).'
+    if (-not (Confirm-Step 'Apply these Cloudflare changes now?' $true)) { Stop-GoLive 'You chose not to apply the Cloudflare changes.' 'Run again when ready.' }
+    $r = Invoke-Native 'node' @('scripts/cloudflare-bootstrap.mjs','--write-wrangler')
+    Must 'Cloudflare bootstrap' $r 'Read the error above. Usually a missing token permission (runbook step C3).'
+  } finally { Remove-Item Env:CLOUDFLARE_API_TOKEN -ErrorAction SilentlyContinue; Remove-Item Env:CLOUDFLARE_ACCOUNT_ID -ErrorAction SilentlyContinue }
+  if ($r.Out -match 'KV namespace id\s*:\s*(\S+)')   { Set-State 'kvId' $Matches[1] }
+  if ($r.Out -match 'Turnstile SITE key\s*:\s*(\S+)'){ Set-State 'turnstileSiteKey' $Matches[1] }
+  if ($r.Out -match 'Access AUD tag\s*:\s*(\S+)')    { Set-State 'accessAud' $Matches[1] }
+  if ($r.Out -match 'DNSSEC DS record\s*:\s*(.+?)\s+->') { Set-State 'dnssecDs' $Matches[1].Trim() }
+  if ($r.Out -match '(?s)Still needs you:\n(.+)$') { Set-State 'needsYou' ($Matches[1].Trim()) }
+  if (-not (Get-State 'kvId') -or (Get-State 'kvId') -like '*not created*') { Stop-GoLive 'The KV namespace id was not returned.' 'Re-run this phase after fixing the error above.' }
+  Write-Ok ("KV {0}  Turnstile site key {1}  Access AUD {2}" -f (Get-State 'kvId'), (Get-State 'turnstileSiteKey'), (Get-State 'accessAud'))
+  if (Get-State 'dnssecDs') { Write-Host "  MANUAL STEP (Namecheap): add this DS record: Domain > Advanced DNS > DNSSEC:  $(Get-State 'dnssecDs')" -ForegroundColor Yellow }
+  Mark-Done 'cloudflare'
+}
+
+function Phase-Email {
+  Write-Phase 6 'Email sending (Resend) and DMARC'
+  if ($Plan) { Write-PlanLine 'add the domain to Resend, create its DNS records in Cloudflare, verify; add a DMARC record'; return }
+  if (-not $script:CfToken) { $script:CfToken = Ask-Secret 'Cloudflare API token' 'GOLIVE_CF_TOKEN' }
+  if (-not $script:CfToken) { Write-Warn2 'No Cloudflare token: skipping the email DNS records.'; return }
+  $zone = Get-ZoneId
+  if (-not $zone) { Stop-GoLive 'The zone was not found.' 'Run the cloudflare phase first.' }
+  $zid = $zone.id
+
+  # DMARC (monitor only at first; tighten to p=quarantine after two weeks of clean reports)
+  $txt = @(Cf 'GET' "/zones/$zid/dns_records?type=TXT&name=_dmarc.$Domain" -AllowFail)
+  if ($txt.Count -eq 0 -or -not $txt[0]) {
+    [void](Cf 'POST' "/zones/$zid/dns_records" @{ type = 'TXT'; name = "_dmarc.$Domain"; content = "v=DMARC1; p=none; rua=mailto:security@$Domain"; ttl = 3600 } -AllowFail)
+    Write-Ok 'DMARC record added (p=none, reports to security@)'
+  } else { Write-Ok 'DMARC record already present' }
+
+  if (-not $script:ResendKey) {
+    Write-Info 'Resend sends the website form emails (runbook step E1). Create a FULL ACCESS key so this script can add the domain; paste it here.'
+    $script:ResendKey = Ask-Secret 'Resend API key' 'GOLIVE_RESEND_KEY'
+  }
+  if (-not $script:ResendKey) { Write-Warn2 'No Resend key: the website forms will NOT be able to email you until you add one (runbook step E1).'; Mark-Done 'email'; return }
+
+  $dom = $null
+  $list = Resend 'GET' '/domains' -AllowFail
+  if ($list -and $list.data) { $dom = @($list.data | Where-Object { $_.name -eq $Domain })[0] }
+  if (-not $dom) {
+    $dom = Resend 'POST' '/domains' @{ name = $Domain } -AllowFail
+    if (-not $dom) {
+      Write-Warn2 "Resend would not let this key add a domain (it may be a sending-only key). Add $Domain in the Resend dashboard, copy its DNS records into Cloudflare, then click Verify (runbook step E2)."
+      Mark-Done 'email'; return
+    }
+  }
+  $detail = Resend 'GET' "/domains/$($dom.id)" -AllowFail
+  if ($detail -and $detail.records) {
+    $existing = @(Cf 'GET' "/zones/$zid/dns_records?per_page=200")
+    foreach ($rec in $detail.records) {
+      $nm = "$($rec.name)"
+      $full = if ($nm -eq '@' -or $nm -eq $Domain -or -not $nm) { $Domain } elseif ($nm.EndsWith($Domain)) { $nm } else { "$nm.$Domain" }
+      if ($rec.type -eq 'MX' -and $full -eq $Domain) { continue }   # the apex MX belongs to Cloudflare Email Routing
+      $dup = @($existing | Where-Object { $_.type -eq $rec.type -and $_.name -eq $full })
+      if ($dup.Count -gt 0) { continue }
+      $body = @{ type = $rec.type; name = $full; content = "$($rec.value)"; ttl = 3600; proxied = $false }
+      if ($rec.type -eq 'MX') { $body['priority'] = [int]$(if ($rec.priority) { $rec.priority } else { 10 }) }
+      [void](Cf 'POST' "/zones/$zid/dns_records" $body -AllowFail)
+      Write-Ok "DNS $($rec.type) $full"
+    }
+  }
+  [void](Resend 'POST' "/domains/$($dom.id)/verify" -AllowFail)
+  for ($i = 0; $i -lt 20; $i++) {
+    $d = Resend 'GET' "/domains/$($dom.id)" -AllowFail
+    if ($d -and $d.status -eq 'verified') { Write-Ok "Resend verified $Domain for sending"; Mark-Done 'email'; return }
+    Write-Info "Resend status: $(if ($d) { $d.status } else { 'unknown' }). Waiting 30 s ($($i + 1)/20)..."
+    Start-Sleep -Seconds 30
+    if ($i -eq 9) { [void](Resend 'POST' "/domains/$($dom.id)/verify" -AllowFail) }
+  }
+  Write-Warn2 'Resend has not verified the domain yet. It often takes longer; check the Resend dashboard later. The site still goes live.'
+  Mark-Done 'email'
+}
+
+function Phase-Headers {
+  Write-Phase 7 'Security headers at the Cloudflare edge'
+  if ($Plan) { Write-PlanLine 'create the Transform Rule that sets CSP and the other security headers'; return }
+  if (-not $script:CfToken) { $script:CfToken = Ask-Secret 'Cloudflare API token' 'GOLIVE_CF_TOKEN' }
+  $zone = Get-ZoneId
+  if (-not $script:CfToken -or -not $zone) { Write-Warn2 'Skipping the header rule (no token or zone). Add it by hand: docs/cloudflare-headers.md.'; return }
+  $doc = Get-Content -LiteralPath (Join-Path $Root 'docs/cloudflare-headers.md') -Raw
+  $csp = ''
+  if ($doc -match '(?s)### Content-Security-Policy\s*```[a-z]*\s*(.+?)\s*```') { $csp = ($Matches[1] -replace '\s+', ' ').Trim() }
+  if (-not $csp -or $csp -notmatch "default-src 'self'") { Stop-GoLive 'Could not read the CSP from docs/cloudflare-headers.md.' 'Add the header rule by hand following that file.' }
+  $cspName = if ($CspReportOnly -or [bool](Cfg 'cspReportOnly' $false)) { 'Content-Security-Policy-Report-Only' } else { 'Content-Security-Policy' }
+  # Strict-Transport-Security is already set zone-wide by the bootstrap, so it is not repeated here.
+  $hdr = [ordered]@{
+    'X-Content-Type-Options'       = 'nosniff'
+    'Referrer-Policy'              = 'strict-origin-when-cross-origin'
+    'Permissions-Policy'           = 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()'
+    'Cross-Origin-Opener-Policy'   = 'same-origin'
+    'Cross-Origin-Resource-Policy' = 'same-site'
+    'X-Frame-Options'              = 'DENY'
+  }
+  $hdr[$cspName] = $csp
+  $h = @{}
+  foreach ($k in $hdr.Keys) { $h[$k] = @{ operation = 'set'; value = $hdr[$k] } }
+  $ours = @{ description = 'Tophcomm security headers'; enabled = $true; action = 'rewrite'; expression = "(http.host eq `"$Domain`")"; action_parameters = @{ headers = $h } }
+  $cur = Cf 'GET' "/zones/$($zone.id)/rulesets/phases/http_response_headers_transform/entrypoint" -AllowFail
+  $rules = @()
+  if ($cur -and $cur.rules) { $rules = @($cur.rules | Where-Object { $_.description -ne 'Tophcomm security headers' } | ForEach-Object { $_ }) }
+  $rules = @($rules) + @($ours)
+  $res = Cf 'PUT' "/zones/$($zone.id)/rulesets/phases/http_response_headers_transform/entrypoint" @{ rules = $rules } -AllowFail
+  if ($res) { Write-Ok "Security header rule created ($cspName)" } else {
+    Write-Warn2 'Could not create the header rule through the API (the token needs Zone > Transform Rules > Edit). Add it by hand with docs/cloudflare-headers.md; the site still works because the same policy is in the page itself.'
+  }
+  Mark-Done 'headers'
+}
+
+function Phase-Worker {
+  Write-Phase 8 'Forms and console Worker'
+  if ($Plan) { Write-PlanLine 'npm ci in workers/contact-form; wrangler login; wrangler deploy; set TURNSTILE_SECRET, RESEND_API_KEY, IP_HASH_SALT'; return }
+  $toml = Join-Path $Root 'workers/contact-form/wrangler.toml'
+  if ((Get-Content -LiteralPath $toml -Raw) -match 'REPLACE_WITH_KV_NAMESPACE_ID') { Stop-GoLive 'wrangler.toml still has the KV placeholder.' 'Run the cloudflare phase again (GO-LIVE.bat -From cloudflare).' }
+  $wdir = Join-Path $Root 'workers/contact-form'
+  Push-Location $wdir
+  try {
+    Must 'npm ci (Worker)' (Invoke-Native 'npm' @('ci','--no-audit','--no-fund')) 'Check your internet connection.'
+    # wrangler must use its own browser login, not the limited API token used for the bootstrap
+    Remove-Item Env:CLOUDFLARE_API_TOKEN -ErrorAction SilentlyContinue
+    $env:CLOUDFLARE_ACCOUNT_ID = (Get-State 'accountId')
+    $who = Invoke-Native 'npx' @('wrangler','whoami') -Quiet
+    if ($who.Out -notmatch 'logged in') {
+      Write-Info 'Wrangler needs its own sign-in. Your browser opens; click Allow.'
+      $c = Invoke-Interactive 'npx' @('wrangler','login')
+      if ($c -ne 0) { Stop-GoLive 'Wrangler sign-in did not finish.' 'Run GO-LIVE.bat again and complete the browser step.' }
+    }
+    Must 'Worker deploy' (Invoke-Native 'npx' @('wrangler','deploy')) 'If it names a route or zone problem, confirm the zone is Active and the token step finished.'
+    Write-Ok 'Worker deployed (forms.tophcomm.systems)'
+
+    $secrets = @{}
+    $ts = Ask-Secret 'Turnstile SECRET key (Cloudflare > Turnstile > Tophcomm forms > Settings > secret key)' 'GOLIVE_TURNSTILE_SECRET'
+    if ($ts) { $secrets['TURNSTILE_SECRET'] = $ts } else { Write-Warn2 'No Turnstile secret: the forms will reject every submission until it is set (wrangler secret put TURNSTILE_SECRET).' }
+    if ($script:ResendKey) { $secrets['RESEND_API_KEY'] = $script:ResendKey }
+    else {
+      $rk = Ask-Secret 'Resend API key (Enter to skip)' 'GOLIVE_RESEND_KEY'
+      if ($rk) { $secrets['RESEND_API_KEY'] = $rk; $script:ResendKey = $rk } else { Write-Warn2 'No Resend key: the forms cannot email you until you set RESEND_API_KEY.' }
+    }
+    if (-not (Get-State 'saltSet')) {
+      $bytes = New-Object byte[] 32; $rng = [Security.Cryptography.RandomNumberGenerator]::Create(); $rng.GetBytes($bytes)
+      $secrets['IP_HASH_SALT'] = [Convert]::ToBase64String($bytes)
+    }
+    if ($secrets.Count -gt 0) {
+      $json = ConvertTo-Json -InputObject $secrets -Compress
+      $r = Invoke-Native 'npx' @('wrangler','secret','bulk') -Quiet -StdIn $json
+      if ($r.Code -ne 0) { Stop-GoLive 'Setting the Worker secrets failed.' ("Set each one by hand: cd workers\contact-form ; npx wrangler secret put NAME   (" + ($secrets.Keys -join ', ') + ")") }
+      if ($secrets.ContainsKey('IP_HASH_SALT')) { Set-State 'saltSet' $true }
+      Write-Ok ("Worker secrets set: " + ($secrets.Keys -join ', '))
+    }
+  } finally { Pop-Location }
+
+  # wait for forms.tophcomm.systems to answer
+  Write-Info "Waiting for $FormsBase to answer (a new custom domain can take a few minutes)..."
+  $up = $false
+  for ($i = 0; $i -lt 20 -and -not $up; $i++) {
+    try { $x = Invoke-WebRequest -Uri "$FormsBase/api/config" -UseBasicParsing -TimeoutSec 15; if ($x.StatusCode -eq 200) { $up = $true } } catch { Start-Sleep -Seconds 15 }
+  }
+  if ($up) { Write-Ok 'The forms Worker is answering' } else { Write-Warn2 "$FormsBase is not answering yet. Give it a few minutes; the checks at the end will test it again." }
+  Mark-Done 'worker'
+}
+
+function Phase-Vars {
+  Write-Phase 9 'Commit the Worker settings and update the GitHub variables'
+  $owner = Get-State 'owner'; $repo = Get-State 'repo'; $full = "$owner/$repo"
+  if ($Plan) { Write-PlanLine 'commit workers/contact-form/wrangler.toml, push, set VITE_* variables'; return }
+  Set-GhVariables $full   # variables first, so any build started by the push already has them
+  [void](Invoke-Native 'git' @('add','workers/contact-form/wrangler.toml') -Quiet)
+  $pending = (Invoke-Native 'git' @('diff','--cached','--name-only') -Quiet).Out.Trim()
+  if ($pending) {
+    Must 'git commit' (Invoke-Native 'git' @('commit','-m','Configure Cloudflare Worker identifiers (KV, Access)')) 'Check git user.name and user.email.'
+    Must 'git push' (Invoke-Native 'git' @('push','origin','main')) 'Run: gh auth setup-git   then run again.'
+    Write-Ok 'wrangler.toml committed and pushed'
+  } else { Write-Ok 'wrangler.toml unchanged' }
+  Mark-Done 'vars'
+}
+
+function Wait-DeployRun([string]$full, [datetime]$since) {
+  for ($i = 0; $i -lt 60; $i++) {
+    $j = (Invoke-Native 'gh' @('run','list','--workflow','deploy.yml','--repo',$full,'--limit','6','--json','databaseId,status,conclusion,createdAt,event') -Quiet).Out
+    $runs = @(); try { $runs = @($j | ConvertFrom-Json) } catch { }
+    if ($runs.Count -gt 0) {
+      $mine = @($runs | Where-Object { ([datetime]$_.createdAt) -ge $since.AddSeconds(-20) })
+      $latest = $null
+      if ($mine.Count -gt 0) { $latest = $mine | Sort-Object { [datetime]$_.createdAt } -Descending | Select-Object -First 1 }
+      if ($latest -and $latest.status -eq 'completed') {
+        if ($latest.conclusion -eq 'success') { return $latest }
+        if ($latest.conclusion -eq 'cancelled') { Start-Sleep -Seconds 10; continue }
+        Write-Bad "The deploy run ended with: $($latest.conclusion)"
+        [void](Invoke-Native 'gh' @('run','view',"$($latest.databaseId)",'--repo',$full,'--log-failed'))
+        Stop-GoLive 'The GitHub Actions deploy failed.' "Read the log above (also https://github.com/$full/actions). Send me the failing step."
+      }
+      if ($latest) { Write-Info "Deploy run $($latest.databaseId): $($latest.status)..." } else { Write-Info 'Waiting for the deploy run to start...' }
+    }
+    Start-Sleep -Seconds 15
+  }
+  Stop-GoLive 'The deploy did not finish in 15 minutes.' "Open https://github.com/$full/actions and look at the newest run."
+}
+function Phase-Deploy {
+  Write-Phase 10 'Deploy the site with GitHub Actions'
+  $owner = Get-State 'owner'; $repo = Get-State 'repo'; $full = "$owner/$repo"
+  if ($Plan) { Write-PlanLine 'dispatch deploy.yml and wait for success'; return }
+  $t0 = Get-Date
+  Must 'Starting the deploy workflow' (Invoke-Native 'gh' @('workflow','run','deploy.yml','--repo',$full) -Quiet) 'Check that Actions are enabled: repository Settings > Actions.'
+  Start-Sleep -Seconds 8
+  $run = Wait-DeployRun $full $t0
+  Write-Ok "Deploy succeeded (run $($run.databaseId))"
+  Mark-Done 'deploy'
+}
+
+function Set-DnsProxy([string]$zid, [bool]$on) {
+  $recs = @(Cf 'GET' "/zones/$zid/dns_records?per_page=200")
+  foreach ($r in $recs) {
+    if (@('A','AAAA','CNAME') -notcontains $r.type) { continue }
+    if ($r.name -ne $Domain -and $r.name -ne "www.$Domain") { continue }
+    if ([bool]$r.proxied -eq $on) { continue }
+    [void](Cf 'PATCH' "/zones/$zid/dns_records/$($r.id)" @{ proxied = $on } -AllowFail)
+  }
+}
+function Phase-Domain {
+  Write-Phase 11 "Attach $Domain to GitHub Pages and switch on HTTPS"
+  $owner = Get-State 'owner'; $repo = Get-State 'repo'; $full = "$owner/$repo"
+  if ($Plan) { Write-PlanLine 'DNS-only, set the custom domain, wait for the certificate, enforce HTTPS, switch the Cloudflare proxy back on'; return }
+  if (-not $script:CfToken) { $script:CfToken = Ask-Secret 'Cloudflare API token' 'GOLIVE_CF_TOKEN' }
+  $zone = Get-ZoneId
+  if (-not $script:CfToken -or -not $zone) { Stop-GoLive 'Need the Cloudflare token and zone for the DNS switch.' 'Run again and paste the token.' }
+  $zid = $zone.id
+  # GitHub can only issue its certificate while the records point straight at GitHub, so the proxy is off for a few minutes.
+  Set-DnsProxy $zid $false
+  Write-Ok 'Cloudflare proxy switched off temporarily'
+  $set = Invoke-Native 'gh' @('api','-X','PUT',"repos/$full/pages",'-f',"cname=$Domain") -Quiet
+  if ($set.Code -ne 0) { Write-Warn2 "GitHub did not accept the custom domain yet: $($set.Out.Trim()). Retrying." }
+  $ok = $false
+  for ($i = 0; $i -lt 40; $i++) {
+    if ($i -gt 0 -and $i % 6 -eq 0) { [void](Invoke-Native 'gh' @('api','-X','PUT',"repos/$full/pages",'-f',"cname=$Domain") -Quiet) }
+    $pj = (Invoke-Native 'gh' @('api',"repos/$full/pages") -Quiet).Out
+    $pg = $null; try { $pg = $pj | ConvertFrom-Json } catch { }
+    if ($pg -and $pg.https_certificate -and $pg.https_certificate.state -eq 'approved') { $ok = $true; break }
+    $state = if ($pg -and $pg.https_certificate) { $pg.https_certificate.state } else { 'waiting for DNS check' }
+    Write-Info "GitHub certificate: $state ($($i + 1)/40, 30 s apart)"
+    Start-Sleep -Seconds 30
+  }
+  if (-not $ok) {
+    Write-Warn2 'GitHub has not issued the HTTPS certificate yet. The proxy stays OFF. Run GO-LIVE.bat -From domain again in 10 to 20 minutes.'
+    Stop-GoLive 'The certificate is still pending.' 'This is normal for new domains. Re-run later; nothing is broken.'
+  }
+  $enf = Invoke-Native 'gh' @('api','-X','PUT',"repos/$full/pages",'-F','https_enforced=true') -Quiet
+  if ($enf.Code -eq 0) { Write-Ok 'HTTPS enforced' } else { Write-Warn2 'Could not tick "Enforce HTTPS". Do it in repository Settings > Pages.' }
+  Set-DnsProxy $zid $true
+  Write-Ok 'Cloudflare proxy switched back on (SSL mode Full strict was set by the bootstrap)'
+  Mark-Done 'domain'
+}
+
+function Test-Url([string]$name, [string]$url, [int[]]$okCodes = @(200), [scriptblock]$bodyTest = $null, [switch]$WarnOnly) {
+  $code = 0; $body = ''; $headers = $null
+  try {
+    $r = Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 25 -MaximumRedirection 5
+    $code = [int]$r.StatusCode; $body = [string]$r.Content; $headers = $r.Headers
+  } catch {
+    try { $code = [int]$_.Exception.Response.StatusCode } catch { $code = 0 }
+    try { $headers = $_.Exception.Response.Headers } catch { }
+  }
+  $pass = ($okCodes -contains $code)
+  if ($pass -and $bodyTest) { try { $pass = [bool](& $bodyTest $body $headers) } catch { $pass = $false } }
+  $label = "{0}  ({1} -> HTTP {2})" -f $name, $url, $code
+  if ($pass) { Write-Ok $label; [void]$script:Results.Add("PASS  $name") }
+  elseif ($WarnOnly) { Write-Warn2 $label }
+  else { Write-Bad $label; [void]$script:Results.Add("FAIL  $name") }
+  return $pass
+}
+function Phase-Checks {
+  Write-Phase 12 'Live checks'
+  if ($Plan) { Write-PlanLine 'check the live site, deep links, headers, robots, security.txt, the Worker and the console gate'; return }
+  Start-Sleep -Seconds 5
+  [void](Test-Url 'Home page over HTTPS' "$SiteBase/" @(200) { param($b) $b -match 'Tophcomm' })
+  [void](Test-Url 'Deep link answers 200 (About)' "$SiteBase/about/" @(200) { param($b) $b -match '<title>About' })
+  [void](Test-Url 'Deep link answers 200 (product page)' "$SiteBase/products/fs-erp/" @(200) { param($b) $b -match 'FS Softwares ERP' })
+  [void](Test-Url 'Unknown page shows the app with HTTP 404' "$SiteBase/no-such-page-xyz" @(404))
+  [void](Test-Url 'robots.txt allows crawling and blocks /console' "$SiteBase/robots.txt" @(200) { param($b) ($b -match 'Disallow: /console') -and ($b -notmatch '(?m)^Disallow: /\s*$') })
+  [void](Test-Url 'sitemap.xml' "$SiteBase/sitemap.xml" @(200) { param($b) $b -match '<urlset' })
+  [void](Test-Url 'security.txt' "$SiteBase/.well-known/security.txt" @(200) { param($b) $b -match 'Contact:' })
+  [void](Test-Url 'Page is not marked noindex' "$SiteBase/" @(200) { param($b) $b -notmatch 'noindex' })
+  [void](Test-Url 'Security headers present' "$SiteBase/" @(200) { param($b, $h) ($h -ne $null) -and (("$($h['Content-Security-Policy'])$($h['Content-Security-Policy-Report-Only'])") -ne '') -and ("$($h['X-Content-Type-Options'])" -eq 'nosniff') } -WarnOnly)
+  [void](Test-Url 'Forms Worker answers' "$FormsBase/api/config" @(200) { param($b) $b -match 'version' })
+  $gate = Test-Url 'Console API is locked behind Cloudflare Access' "$FormsBase/api/admin/state" @(401,403,302,200) { param($b) $b -notmatch '"ok":\s*true' -and $b -notmatch '"draft"' } -WarnOnly
+  [void](Test-Url 'www redirects to the main site' "https://www.$Domain/" @(200) -WarnOnly)
+
+  Write-Host ''
+  $fails = @($script:Results | Where-Object { $_ -like 'FAIL*' }).Count
+  $warns = @($script:Results | Where-Object { $_ -like 'WARN*' }).Count
+  if ($fails -eq 0) { Mark-Done 'checks' }
+  Write-Host ('=' * 78) -ForegroundColor DarkCyan
+  if ($fails -eq 0) { Write-Host "  GO-LIVE COMPLETE.  $SiteBase is live.   ($warns warning(s) to look at)" -ForegroundColor Green }
+  else { Write-Host "  $fails live check(s) FAILED. See the red lines above and the runbook troubleshooting section." -ForegroundColor Red }
+  Write-Host ('=' * 78) -ForegroundColor DarkCyan
+  Write-Host ''
+  Write-Host '  STILL ON YOU (cannot be done by a script):' -ForegroundColor Yellow
+  Write-Host "   1. Click the verification link Cloudflare emailed to $ForwardTo (mail does not forward until you do)."
+  if (Get-State 'dnssecDs') { Write-Host "   2. Namecheap: add the DNSSEC DS record:  $(Get-State 'dnssecDs')" }
+  Write-Host "   3. Open $SiteBase/console , sign in with Cloudflare Access, and check Overview."
+  Write-Host '   4. Send a test message through the contact form and the quote wizard; confirm the email arrives.'
+  Write-Host '   5. Console > Integrations: Turnstile key and Cal.com link if you skipped them. Console > Partners: names and photos.'
+  Write-Host '   6. Read the warnings above, then tighten DMARC to p=quarantine after two weeks of clean reports.'
+  if (Get-State 'needsYou') { Write-Host ''; Write-Host '  From the Cloudflare bootstrap:' -ForegroundColor Yellow; Write-Host ("   " + (Get-State 'needsYou').Replace("`n", "`n   ")) }
+  if (-not $Yes -and $fails -eq 0 -and -not $Plan) {
+    if (Confirm-Step 'Open the site, the console and the GitHub Actions page now?' $true) {
+      Start-Process $SiteBase; Start-Process "$SiteBase/console"; Start-Process ("https://github.com/{0}/{1}/actions" -f (Get-State 'owner'), (Get-State 'repo'))
+    }
+  }
+}
+
+# ================================================================== MAIN
+$map = @{
+  preflight = ${function:Phase-Preflight}; verify = ${function:Phase-Verify}; inputs = ${function:Phase-Inputs}
+  github = ${function:Phase-GitHub}; cloudflare = ${function:Phase-Cloudflare}; email = ${function:Phase-Email}
+  headers = ${function:Phase-Headers}; worker = ${function:Phase-Worker}; vars = ${function:Phase-Vars}
+  deploy = ${function:Phase-Deploy}; domain = ${function:Phase-Domain}; checks = ${function:Phase-Checks}
+}
+$exit = 0
+try {
+  Write-Host ''
+  Write-Host '  Tophcomm Systems | FS Softwares   -   go-live' -ForegroundColor Cyan
+  Write-Host "  Project folder: $Root"
+  if ($Plan) { Write-Host '  PLAN MODE: nothing will be changed.' -ForegroundColor Magenta }
+  foreach ($p in $Phases) {
+    if ($p -eq 'inputs' -or (Should-Run $p)) { & $map[$p] } else { Skip-Note $p }
+  }
+} catch {
+  if ($_.Exception.Message -ne 'GOLIVE_STOP') { Write-Host ''; Write-Bad ("Unexpected error: " + $_.Exception.Message); Write-Host '  Send me this window text (the log is in go-live-logs) and I will fix it.' -ForegroundColor Yellow }
+  $exit = 1
+} finally {
+  $script:CfToken = ''; $script:ResendKey = ''
+  try { Stop-Transcript | Out-Null } catch { }
+}
+exit $exit

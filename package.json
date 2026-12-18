@@ -17,8 +17,9 @@
     "test": "npm run test:scripts && npm run test:worker && npm run test:e2e",
     "test:designs": "node qa/designs.cjs",
     "cloudflare:bootstrap": "node scripts/cloudflare-bootstrap.mjs",
-    "test:scripts": "node scripts/test-bootstrap.mjs",
-    "security-check": "node scripts/security-check.mjs"
+    "test:scripts": "node scripts/test-bootstrap.mjs && node scripts/test-go-live.mjs",
+    "security-check": "node scripts/security-check.mjs",
+    "go-live:build": "node scripts/make-go-live.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "5.3.2",
