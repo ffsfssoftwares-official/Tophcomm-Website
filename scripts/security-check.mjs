@@ -61,6 +61,19 @@ const live = !/noindex/.test(html);
 check("robots.txt matches the indexing mode", live ? /Disallow: \/console/.test(robots) && !/^Disallow: \/$/m.test(robots) : /^Disallow: \/$/m.test(robots), live ? "live build" : "hold-back build");
 const sitemap = existsSync(join(DIST, "sitemap.xml")) ? text(join(DIST, "sitemap.xml")) : "";
 check("sitemap lists no console or admin URL", !/console|admin|design-lab/.test(sitemap));
+// every sitemap route has its own static shell (so GitHub Pages answers 200, not the 404 fallback), canonical matching
+const routes = [...sitemap.matchAll(/<loc>https:\/\/tophcomm\.systems([^<]*)<\/loc>/g)].map((m) => m[1] || "/");
+const shellProblems = [];
+for (const r of routes) {
+  const f = join(DIST, ...r.split("/").filter(Boolean), "index.html");
+  if (!existsSync(f)) { shellProblems.push(`${r} (missing)`); continue; }
+  const h = text(f);
+  const canon = [...h.matchAll(/rel="canonical" href="([^"]*)"/g)].map((m) => m[1]);
+  const want = `https://tophcomm.systems${r === "/" ? "/" : r}`;
+  if (canon.length !== 1 || canon[0] !== want) shellProblems.push(`${r} (canonical ${canon.join(",") || "none"})`);
+  if (!/<title>[^<]+<\/title>/.test(h) || (r !== "/" && /<title>Tophcomm Systems \| FS Softwares: /.test(h))) shellProblems.push(`${r} (generic title)`);
+}
+check(`all ${routes.length} sitemap routes have a static HTML shell with its own title and canonical`, routes.length > 0 && shellProblems.length === 0, shellProblems.slice(0, 5).join("; "));
 check("security.txt present with an Expires date in the future", existsSync(join(DIST, ".well-known/security.txt")) && (() => { const m = text(join(DIST, ".well-known/security.txt")).match(/Expires:\s*(\S+)/); return m && new Date(m[1]) > new Date(); })());
 check("CNAME file present for the custom domain", existsSync(join(DIST, "CNAME")) && text(join(DIST, "CNAME")).trim() === "tophcomm.systems");
 

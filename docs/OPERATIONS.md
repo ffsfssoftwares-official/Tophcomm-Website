@@ -53,3 +53,9 @@ Typefaces, page layouts, new colour palettes and new pages. Push to `main`; the 
 | GitHub organisation owners | Change code, secrets and variables, deploy. |
 | Cloudflare account owners | DNS, email routing, Access, the Worker, headers. |
 Keep each list to the people who need it, and review it every quarter.
+
+## Static page shells
+
+The build writes a real HTML file for every public route (`dist/about/index.html`, `dist/products/fs-erp/index.html` and so on), so GitHub Pages answers deep links with HTTP 200 and each page carries its own title, description and canonical. Unknown paths and `/console` still get the 404 fallback status, which is fine because they are not indexed.
+
+When you add a page or change a page's title or description, update `src/lib/route-meta.ts` and `public/sitemap.xml`. `npm test` fails if a shell and the rendered page disagree.
