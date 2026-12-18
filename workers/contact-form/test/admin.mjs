@@ -157,6 +157,13 @@ r = await call("PUT", "/api/admin/draft", { jwt: good, body: JSON.stringify({ an
 const j2 = await J(r);
 check("announcement: cannot be switched on with no message", j2.draft.announcement.enabled === false && j2.issues.some((i) => i.path === "announcement.text"));
 
+// ---- write rate limit ----
+let limited = 0;
+for (let i = 0; i < 130; i++) { const x = await call("PUT", "/api/admin/draft", { jwt: good, body: "{}" }); if (x.status === 429) limited++; }
+check("admin writes are rate limited (429 after 120 an hour)", limited > 0 && limited <= 130);
+r = await call("GET", "/api/admin/state", { jwt: good });
+check("reads are not rate limited", r.status === 200);
+
 // ---- routing keeps the form endpoint intact ----
 r = await worker.fetch(new Request("https://forms.tophcomm.systems/api/nope"), env);
 check("unknown /api path -> 404", r.status === 404);

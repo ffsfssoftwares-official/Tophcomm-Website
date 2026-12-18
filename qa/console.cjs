@@ -89,6 +89,9 @@ const fullConfig = () => {
     check("config: partner logo loads from the media endpoint", await p.locator(`img[src="${FORMS}/api/media/${MEDIA_ID}"]`).count() >= 1);
     check("config: footer email changed", await p.locator('footer a[href="mailto:contact@example-hello.test"]').count() === 1);
     check("config: custom social replaces the defaults", await p.locator('footer a[href="https://github.com/ffsfssoftwares-official"]').count() === 1 && await p.locator('footer a[href*="linkedin"]').count() === 0);
+    const ld = await p.evaluate(() => [...document.querySelectorAll('script[type="application/ld+json"]')].map((n) => JSON.parse(n.textContent)));
+    const org = ld.find((x) => x["@type"] === "Organization");
+    check("config: structured data carries legal name, console social links and no dead search action", org && org.legalName === "Tophcomm Systems Inc." && org.sameAs?.includes("https://github.com/ffsfssoftwares-official") && !ld.some((x) => x.potentialAction));
     await p.goto(BASE + "/services", { waitUntil: "networkidle" });
     check("config: hidden service is gone from the list", !(await text(p)).includes("Telecom Infrastructure Services"));
     await p.goto(BASE + "/services/telecom-infrastructure-services", { waitUntil: "networkidle" });

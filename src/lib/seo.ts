@@ -9,13 +9,16 @@ export const organizationLd = () => ({
   "@context": "https://schema.org",
   "@type": "Organization",
   name: SITE.name,
+  legalName: SITE.legalName,
   alternateName: SITE.division,
   url: SITE.url,
   logo: `${SITE.url}/icons/icon-512.png`,
   slogan: SITE.tagline,
   email: SITE.emails.hello,
+  ...(SITE.phone ? { telephone: SITE.phone } : {}),
+  ...(SITE.socials.length ? { sameAs: SITE.socials.map((s) => s.href) } : {}),
   areaServed: "Worldwide",
-  address: { "@type": "PostalAddress", addressCountry: "PH" },
+  address: { "@type": "PostalAddress", addressCountry: "PH", ...(SITE.address ? { streetAddress: SITE.address } : {}) },
   department: {
     "@type": "Organization",
     name: SITE.division,
@@ -28,11 +31,6 @@ export const websiteLd = () => ({
   "@type": "WebSite",
   name: SITE.name,
   url: SITE.url,
-  potentialAction: {
-    "@type": "SearchAction",
-    target: { "@type": "EntryPoint", urlTemplate: `${SITE.url}/search?q={search_term_string}` },
-    "query-input": "required name=search_term_string",
-  },
 });
 
 export const breadcrumbLd = (items: { name: string; path: string }[]) => ({

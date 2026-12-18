@@ -134,6 +134,14 @@ export async function handleApi(request: Request, env: ApiEnv): Promise<Response
   if (!auth.ok) return reply({ ok: false, error: auth.reason === "not_configured" ? "access_not_configured" : "unauthorized" }, auth.reason === "not_configured" ? 503 : 401, cors);
   const me = auth.email;
 
+  // A stolen admin session still cannot hammer the store: at most 120 changes per hour per administrator.
+  if (request.method !== "GET") {
+    const key = `adm:rl:${me.toLowerCase()}:${Math.floor(Date.now() / 3_600_000)}`;
+    const n = parseInt((await env.FORMS_KV.get(key)) ?? "0", 10) || 0;
+    if (n >= 120) return reply({ ok: false, error: "rate_limited" }, 429, { ...cors, "Retry-After": "3600" });
+    await env.FORMS_KV.put(key, String(n + 1), { expirationTtl: 7200 });
+  }
+
   if (request.method === "GET" && url.pathname === "/api/admin/login") {
     return new Response(null, { status: 302, headers: { Location: `${allowedOrigins(env)[0]}/console`, "Cache-Control": "no-store" } });
   }
