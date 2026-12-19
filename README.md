@@ -94,7 +94,7 @@ Both ship as `.exe` (NSIS) and `.msi`. Build via the `desktop-release.yml` workf
 
 ## Before public launch
 
-The deploy workflow defaults `VITE_SITE_LIVE` to **true**, so a deploy is indexable. Set the Actions variable to `false` to hold the site back as noindex. `npm run launch-check` lists what is still open. The ordered runbook is [`docs/LAUNCH-DAY.md`](docs/LAUNCH-DAY.md).
+The deploy workflow defaults `VITE_SITE_LIVE` to **true**, so a deploy is indexable. Set the Actions variable to `false` to hold the site back as noindex. `npm run launch-check` lists what is still open. The ordered runbook is [`docs/LAUNCH-DAY.md`](docs/LAUNCH-DAY.md); the service-by-service connection guide is `docs/handoff/Tophcomm-Connector-Hub.html`.
 
 ## Console
 

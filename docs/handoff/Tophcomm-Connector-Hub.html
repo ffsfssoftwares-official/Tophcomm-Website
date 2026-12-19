@@ -1,0 +1,520 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>Connector hub and deployment guide</title>
+<script>
+(function(){var t="dark";try{var s=localStorage.getItem("tc-hub-theme");if(s==="light"||s==="dark")t=s}catch(e){}document.documentElement.setAttribute("data-theme",t)})();
+</script>
+<style>
+:root,[data-theme="dark"]{--bg:#050507;--card:#0c0c10;--card2:#101015;--fg:#dcdce0;--muted:#a0a0aa;--faint:#82828c;--line:rgba(255,255,255,.1);--accent:#b9abff;--ok:#36d67e;--warn:#f2b84b;--bad:#ff6b6b;--input:#14141a;--on-accent:#0b0b10;color-scheme:dark}
+[data-theme="light"]{--bg:#e6e7ed;--card:#f1f2f6;--card2:#f7f7fa;--fg:#16161b;--muted:#4f4f5a;--faint:#5c5c68;--line:rgba(20,20,40,.14);--accent:#5a43d8;--ok:#0b7a43;--warn:#6b4500;--bad:#b3261e;--input:#fafafc;--on-accent:#fff;color-scheme:light}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 "Inter Variable",Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:4px}
+.skip{position:absolute;left:12px;top:-60px;background:var(--accent);color:var(--on-accent);padding:8px 14px;border-radius:8px;z-index:50}
+.skip:focus{top:12px}
+header.top{position:sticky;top:0;z-index:20;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);background:color-mix(in srgb,var(--bg) 82%,transparent);border-bottom:1px solid var(--line)}
+.bar{max-width:1120px;margin:0 auto;padding:12px 20px;display:flex;align-items:center;gap:16px}
+.brand{font-weight:600;letter-spacing:-.01em;white-space:nowrap}
+.brand i{display:inline-block;width:18px;height:18px;border-radius:5px;background:linear-gradient(135deg,var(--fg),var(--accent));vertical-align:-3px;margin-right:8px}
+.prog{flex:1;min-width:120px}
+.prog .meter{height:6px;border-radius:99px;background:var(--line);overflow:hidden}
+.prog .meter b{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--ok));transition:width .35s}
+.prog small{color:var(--muted);font-size:12px}
+.btn{font:inherit;font-weight:500;font-size:13.5px;border:1px solid var(--line);background:var(--card2);color:var(--fg);padding:8px 14px;border-radius:9px;cursor:pointer;transition:border-color .2s,background .2s}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--fg);color:var(--bg);border-color:transparent}
+.btn.primary:hover{background:var(--ok);color:#041009}
+.btn.ghost{background:transparent}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+main{max-width:1120px;margin:0 auto;padding:28px 20px 90px}
+.hero{padding:26px 0 8px}
+.hero h1{margin:0 0 8px;font-size:clamp(28px,4.4vw,46px);line-height:1.05;letter-spacing:-.04em;font-weight:600}
+.hero p{margin:0;color:var(--muted);max-width:70ch}
+.credit{margin-top:10px;font-size:12.5px;color:var(--faint)}
+.notice{margin:22px 0 6px;padding:14px 16px;border:1px solid color-mix(in srgb,var(--warn) 55%,transparent);background:color-mix(in srgb,var(--warn) 10%,transparent);border-radius:12px;font-size:14px}
+.notice b{color:var(--warn)}
+.how{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin:18px 0 0;padding:0;list-style:none;counter-reset:s}
+.how li{counter-increment:s;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:var(--card);font-size:13.5px;color:var(--muted)}
+.how li::before{content:counter(s);display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--accent);color:var(--on-accent);font-weight:600;font-size:12px;margin-right:8px}
+nav.toc{display:flex;flex-wrap:wrap;gap:8px;margin:26px 0 4px}
+nav.toc a{font-size:12.5px;text-decoration:none;color:var(--muted);border:1px solid var(--line);padding:5px 11px;border-radius:99px;background:var(--card)}
+nav.toc a:hover{color:var(--fg);border-color:var(--accent)}
+nav.toc a .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--line);margin-right:7px}
+nav.toc a.done .dot{background:var(--ok)}
+section.card{margin-top:22px;border:1px solid var(--line);border-radius:18px;background:linear-gradient(180deg,var(--card2),var(--card));box-shadow:inset 0 1px 0 rgba(255,255,255,.05)}
+section.card>header{padding:20px 22px 8px;display:flex;gap:14px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+section.card h2{margin:0;font-size:19px;letter-spacing:-.02em;font-weight:600}
+section.card header p{margin:4px 0 0;color:var(--muted);font-size:13.5px;max-width:70ch}
+.chip{font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;padding:3px 9px;border-radius:99px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.chip.ok{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 50%,transparent)}
+.body{padding:6px 22px 22px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px 18px}
+.field{display:flex;flex-direction:column;gap:6px}
+.field.wide{grid-column:1/-1}
+.field label,.field .lbl{font-size:12.5px;font-weight:600;letter-spacing:.02em;color:var(--fg)}
+.field label em,.req{color:var(--bad);font-style:normal;margin-left:3px}
+.hint{font-size:12.5px;color:var(--faint)}
+input[type=text],input[type=url],input[type=date],input[type=email],input[type=tel],select,textarea{font:inherit;color:var(--fg);background:var(--input);border:1px solid var(--line);border-radius:10px;padding:9px 11px;width:100%}
+input:focus,select:focus,textarea:focus{border-color:var(--accent);outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 25%,transparent)}
+textarea{min-height:74px;resize:vertical}
+input[aria-invalid=true]{border-color:var(--bad)}
+.err{color:var(--bad);font-size:12.5px;min-height:0}
+.checks{display:flex;flex-wrap:wrap;gap:8px 18px}
+.checks label{font-weight:400;display:flex;gap:8px;align-items:center;font-size:14px}
+input[type=checkbox],input[type=radio]{accent-color:var(--accent);width:16px;height:16px}
+table.t{width:100%;border-collapse:collapse;font-size:14px}
+table.t th{text-align:left;font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);font-weight:600;padding:8px 10px;border-bottom:1px solid var(--line)}
+table.t td{padding:11px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.t tr:last-child td{border-bottom:0}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.seg label{display:block;cursor:pointer}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg span{display:block;padding:6px 11px;font-size:12.5px;color:var(--muted);border-right:1px solid var(--line);background:var(--input)}
+.seg label:last-child span{border-right:0}
+.seg input:checked+span{background:var(--accent);color:var(--on-accent);font-weight:600}
+.seg input:focus-visible+span{outline:2px solid var(--fg);outline-offset:-2px}
+.seg input[value=remove]:checked+span{background:var(--bad);color:#fff}
+.sub{display:block;color:var(--muted);font-size:13px;margin-top:2px}
+.note{margin-top:8px}
+.note input{font-size:13.5px;padding:7px 10px}
+.sectionfoot{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:18px;padding-top:14px;border-top:1px dashed var(--line)}
+.confirm{display:flex;gap:9px;align-items:center;font-weight:600}
+.status{font-size:13px;color:var(--muted)}
+.out{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
+.out textarea{min-height:260px;font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.verified li{margin:6px 0}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--muted);margin:8px 0 0}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(20px);opacity:0;background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;transition:.25s;z-index:60;pointer-events:none}
+.toast.on{opacity:1;transform:translateX(-50%)}
+footer.page{max-width:1120px;margin:0 auto;padding:0 20px 50px;color:var(--faint);font-size:12.5px}
+@media (max-width:640px){header.top{position:static}.bar{flex-wrap:wrap}.brand{order:1}.prog{order:3;flex-basis:100%}table.t thead{display:none}table.t td{display:block;border:0;padding:4px 0}table.t tr{display:block;padding:10px 0;border-bottom:1px solid var(--line)}}
+@media print{header.top,nav.toc,.btn,.toast,.how{display:none!important}body{background:#fff;color:#000}section.card{break-inside:avoid;box-shadow:none;background:#fff;border-color:#999}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+/* ---- runbook additions ---- */
+.hero .big{margin-top:18px;display:flex;gap:14px;flex-wrap:wrap;align-items:center}
+.callout{margin:20px 0 0;padding:18px 20px;border:1px solid color-mix(in srgb,var(--accent) 55%,transparent);background:color-mix(in srgb,var(--accent) 9%,transparent);border-radius:14px}
+.callout h2{margin:0 0 6px;font-size:17px;letter-spacing:-.01em}
+.callout p{margin:6px 0;color:var(--muted);font-size:14px}
+code,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.9em}
+code{background:var(--input);border:1px solid var(--line);border-radius:6px;padding:1px 6px}
+pre.cmd{margin:8px 0;padding:11px 14px;background:var(--input);border:1px solid var(--line);border-radius:10px;overflow:auto;font:12.5px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;word-break:break-word}
+.cmdrow{display:flex;gap:8px;align-items:flex-start}.cmdrow pre{flex:1;min-width:0}
+.cmdrow .btn{padding:6px 10px;font-size:12.5px;margin-top:8px}
+.steps{list-style:none;margin:0;padding:0}
+.step{display:grid;grid-template-columns:auto 1fr;gap:12px;padding:14px 0;border-bottom:1px solid var(--line)}
+.step:last-child{border-bottom:0}
+.step input[type=checkbox]{margin-top:4px}
+.step h3{margin:0 0 4px;font-size:15px;letter-spacing:-.01em;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.step p,.step li{color:var(--muted);font-size:14px;margin:4px 0}
+.step ol,.step ul{margin:6px 0 6px 18px;padding:0}
+.step.done h3 span.t{text-decoration:line-through;text-decoration-color:var(--faint);color:var(--muted)}
+.who{font-size:11px;letter-spacing:.07em;text-transform:uppercase;padding:2px 8px;border-radius:99px;border:1px solid var(--line);font-weight:600}
+.who.you{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 55%,transparent)}
+.who.auto{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 55%,transparent)}
+.step details{margin-top:6px;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:0}
+.step details summary{cursor:pointer;padding:8px 12px;font-size:13px;color:var(--fg);font-weight:500}
+.step details>div{padding:0 12px 10px;font-size:13.5px;color:var(--muted)}
+.expect{border-left:3px solid var(--ok);padding:6px 12px;margin:8px 0;background:color-mix(in srgb,var(--ok) 7%,transparent);border-radius:0 8px 8px 0;font-size:13.5px;color:var(--fg)}
+.expect b{color:var(--ok)}
+.fail{border-left:3px solid var(--bad);padding:6px 12px;margin:8px 0;background:color-mix(in srgb,var(--bad) 7%,transparent);border-radius:0 8px 8px 0;font-size:13.5px;color:var(--fg)}
+.fail b{color:var(--bad)}
+.phase-meta{display:flex;gap:8px;flex-wrap:wrap}
+code{overflow-wrap:anywhere}
+.step>div{min-width:0}
+@media (min-width:641px){table.t code{white-space:nowrap}}
+.kv{display:grid;grid-template-columns:minmax(150px,220px) 1fr;gap:6px 16px;font-size:14px}
+.kv dt{color:var(--faint)}.kv dd{margin:0;color:var(--fg)}
+.pill{display:inline-block;font-size:12px;padding:2px 9px;border-radius:99px;border:1px solid var(--line);color:var(--muted)}
+.statusrow{display:grid;grid-template-columns:minmax(140px,1fr) 170px;gap:10px;align-items:center;padding:6px 0;border-bottom:1px dashed var(--line)}
+.statusrow:last-child{border-bottom:0}
+.statusrow select{padding:6px 10px}
+@media (max-width:640px){.kv{grid-template-columns:1fr}.statusrow{grid-template-columns:1fr}.cmdrow{flex-direction:column}}
+/* ---- connector hub additions ---- */
+.diagram{margin:18px 0 0;border:1px solid var(--line);border-radius:16px;background:var(--card);padding:10px;overflow:hidden}
+.diagram svg{display:block;width:100%;height:auto}
+.diagram .node rect{fill:var(--card2);stroke:var(--line);stroke-width:1.2}
+.diagram .node text{fill:var(--fg);font:600 12.5px Inter,system-ui,sans-serif}
+.diagram .node text.sub{fill:var(--muted);font-weight:400;font-size:10.5px}
+.diagram a.node:hover rect,.diagram a.node:focus-visible rect{stroke:var(--accent);stroke-width:2}
+.diagram a.node:focus-visible{outline:none}
+.diagram .grp{fill:none;stroke:var(--line);stroke-dasharray:4 5}
+.diagram .grp-t{fill:var(--faint);font:500 11px Inter,system-ui,sans-serif}
+.diagram .edge{fill:none;stroke:var(--muted);stroke-width:1.4}
+.diagram .edge.sec{stroke:var(--accent)}
+.diagram .elabel{fill:var(--muted);font:11px Inter,system-ui,sans-serif}
+.diagram .st-dot{stroke:var(--card);stroke-width:2}
+.legend2{display:flex;gap:16px;flex-wrap:wrap;font-size:12.5px;color:var(--muted);margin:10px 4px 2px}
+.legend2 i{display:inline-block;width:18px;height:0;border-top:2px solid var(--muted);vertical-align:middle;margin-right:6px}
+.legend2 i.a{border-color:var(--accent)}
+.order{list-style:none;margin:0;padding:0;counter-reset:o}
+.order li{counter-increment:o;display:grid;grid-template-columns:34px 1fr;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.order li:last-child{border-bottom:0}
+.order li::before{content:counter(o);display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--accent);color:var(--on-accent);font-weight:600;font-size:13px}
+.order h3{margin:0 0 3px;font-size:15px}
+.order p{margin:2px 0;color:var(--muted);font-size:13.5px}
+.needs{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.needs .pill a{color:inherit;text-decoration:none}
+details.conn{margin-top:18px;border:1px solid var(--line);border-radius:16px;background:linear-gradient(180deg,var(--card2),var(--card))}
+details.conn>summary{list-style:none;cursor:pointer;padding:16px 20px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+details.conn>summary::-webkit-details-marker{display:none}
+details.conn>summary .nm{font-size:17px;font-weight:600;letter-spacing:-.01em}
+details.conn>summary .sh{color:var(--muted);font-size:13.5px;flex:1 1 260px}
+details.conn>summary::before{content:"+";display:grid;place-items:center;width:22px;height:22px;border-radius:6px;border:1px solid var(--line);color:var(--muted);font-weight:600}
+details.conn[open]>summary::before{content:"\2212"}
+.cbody{padding:0 20px 20px}
+.cbody h3{margin:18px 0 6px;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);font-weight:600}
+.cbody ul,.cbody ol{margin:4px 0 4px 20px;padding:0;color:var(--muted);font-size:14px}
+.cbody li{margin:4px 0}
+.cbody p{margin:4px 0;color:var(--muted);font-size:14px}
+.ststate{font:inherit;font-size:13px;padding:6px 10px;border-radius:9px;border:1px solid var(--line);background:var(--input);color:var(--fg)}
+.ststate[data-v="connected"]{border-color:var(--ok);color:var(--ok)}
+.ststate[data-v="blocked"]{border-color:var(--bad);color:var(--bad)}
+.ststate[data-v="working"]{border-color:var(--warn);color:var(--warn)}
+.chk{display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:start;margin:8px 0}
+.chk input{margin-top:3px}
+.proof{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:10px 12px;margin:8px 0}
+.proof b{font-size:13.5px}
+.proof .ex{font-size:13px;color:var(--muted)}
+.cmdrow{display:flex;gap:8px;align-items:flex-start}.cmdrow pre{flex:1;min-width:0}
+.cmdrow .btn{padding:6px 10px;font-size:12.5px;margin-top:8px}
+pre.cmd{margin:6px 0;padding:10px 13px;background:var(--input);border:1px solid var(--line);border-radius:10px;overflow:auto;font:12.5px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;word-break:break-word}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.9em;background:var(--input);border:1px solid var(--line);border-radius:6px;padding:1px 6px;overflow-wrap:anywhere}
+.fail{border-left:3px solid var(--bad);padding:6px 12px;margin:8px 0;background:color-mix(in srgb,var(--bad) 7%,transparent);border-radius:0 8px 8px 0;font-size:13.5px;color:var(--fg)}
+.fail b{color:var(--bad)}
+.secretpill{font-size:11px;letter-spacing:.06em;text-transform:uppercase;padding:2px 8px;border-radius:99px;font-weight:600;border:1px solid var(--line)}
+.secretpill.s{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 55%,transparent)}
+.secretpill.p{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 55%,transparent)}
+.statusrow{display:grid;grid-template-columns:minmax(140px,1fr) 170px;gap:10px;align-items:center;padding:6px 0;border-bottom:1px dashed var(--line)}
+.statusrow:last-child{border-bottom:0}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 0}
+@media (max-width:640px){.cmdrow{flex-direction:column}.statusrow{grid-template-columns:1fr}.order li{grid-template-columns:30px 1fr}.cbody{padding:0 14px 16px}details.conn>summary{padding:14px}}
+@media print{details.conn{break-inside:avoid}details.conn:not([open])>.cbody{display:block}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the guide</a>
+<header class="top">
+  <div class="bar">
+    <div class="brand"><i></i>Tophcomm Systems <span style="color:var(--muted);font-weight:400">| FS Softwares</span></div>
+    <div class="prog" aria-live="polite">
+      <div class="meter" role="progressbar" aria-label="Connectors connected" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="meter"><b id="meterFill"></b></div>
+      <small id="progText">0 of 0 connected</small>
+    </div>
+    <button class="btn ghost" id="themeBtn" type="button" aria-label="Switch to light theme">Light</button>
+    <button class="btn ghost" id="printBtn" type="button">Print</button>
+  </div>
+</header>
+
+<main id="main">
+  <noscript><div class="notice"><b>This page needs JavaScript</b> to draw the diagram and the guide. Nothing is sent anywhere.</div></noscript>
+  <div class="hero">
+    <h1>Connector hub and deployment guide</h1>
+    <p>Every service the site depends on, how to connect each one, the exact order to connect them in, how to prove each link works, and how to undo it. One page from empty accounts to a live, secured <b>tophcomm.systems</b>.</p>
+    <p class="credit">Prepared for Fritz F. Suarez, CLSSMBB&reg;, CPM&reg;, CLMP&reg;, CLSCM&reg;, CISSP&reg;, PMP&reg; &mdash; FS Softwares</p>
+  </div>
+
+  <div class="notice" role="note"><b>How to use it.</b> Fill in section 1 so every command shows your names. Follow section 3 in order. Open each connector, tick its steps, run its <b>Prove it works</b> commands, then set its status. Section 6 builds a report you can paste to me. <b>Nothing secret is ever typed on this page.</b> Dashboard menu names can move; if a button is not where it says, search the dashboard for the item name.</div>
+
+  <nav class="toc" id="toc" aria-label="Sections"></nav>
+  <div id="sections"></div>
+</main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<footer class="page">Connector hub for tophcomm.systems. Settings, ticks and statuses are stored only in this browser. This page makes no network requests.</footer>
+
+<script>
+(function(){
+"use strict";
+var $=function(s,r){return (r||document).querySelector(s)},$$=function(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s))};
+var STORE="tc-hub-v1",saved={};try{saved=JSON.parse(localStorage.getItem(STORE)||"{}")||{}}catch(e){saved={}}
+function persist(){try{localStorage.setItem(STORE,JSON.stringify(saved))}catch(e){}}
+function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;")}
+function toast(m){var t=$("#toast");t.textContent=m;t.classList.add("on");clearTimeout(toast.h);toast.h=setTimeout(function(){t.classList.remove("on")},2400)}
+function copy(text,label){function done(){toast((label||"Copied")+" to the clipboard")}function fb(){var ta=document.createElement("textarea");ta.value=text;ta.setAttribute("readonly","");ta.style.cssText="position:fixed;left:-9999px";document.body.appendChild(ta);ta.select();try{document.execCommand("copy");done()}catch(e){toast("Select the text and press Ctrl+C")}document.body.removeChild(ta)}if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(text).then(done,fb)}else fb()}
+
+/* ------------------------------------------------------------ personalisation */
+var DOMAIN="tophcomm.systems";
+var P={owner:saved.owner||"ffsfssoftwares-official",repo:saved.repo||"tophcomm-systems",team:saved.team||"YOURTEAM"};
+function fill(t){return String(t).replace(/\{\{OWNER\}\}/g,P.owner).replace(/\{\{REPO\}\}/g,P.repo).replace(/\{\{DOMAIN\}\}/g,DOMAIN).replace(/\{\{TEAM\}\}/g,P.team)}
+
+/* ------------------------------------------------------------ connectors */
+var C=[
+{id:"namecheap",name:"Namecheap",short:"The registrar. It only needs to point the domain at Cloudflare.",needs:[],
+ need:["Login to the Namecheap account that owns tophcomm.systems.","The two nameservers Cloudflare shows after you add the site (step in Cloudflare below)."],
+ steps:["Domain List &gt; <b>Manage</b> next to tophcomm.systems.","<b>Nameservers</b> dropdown &gt; <b>Custom DNS</b>.","Paste the two Cloudflare nameservers (they look like <code>xxxx.ns.cloudflare.com</code>), click the green tick.","Later, if the setup prints a DNSSEC record: Advanced DNS &gt; <b>DNSSEC</b> &gt; add the DS record exactly as printed."],
+ values:[["Cloudflare nameserver pair",0,"Namecheap > Nameservers"],["DNSSEC DS record",0,"Namecheap > Advanced DNS > DNSSEC"]],
+ proofs:[["Nameservers now point to Cloudflare",'nslookup -type=NS {{DOMAIN}} 1.1.1.1',"Two lines ending in <code>ns.cloudflare.com</code>."]],
+ fails:[["Still shows the old nameservers","Propagation can take up to a few hours. Re-check later; Cloudflare also emails you when the site becomes Active."],["Advanced DNS is greyed out","Normal once Custom DNS is set: DNS records are now managed in Cloudflare, not Namecheap."]],
+ undo:"Set Nameservers back to <b>Namecheap BasicDNS</b>. The site goes back to whatever DNS Namecheap holds."},
+{id:"cloudflare",name:"Cloudflare (DNS, SSL, proxy, headers)",short:"The front door: DNS, HTTPS, the security-header rule and the protective proxy.",needs:["namecheap"],
+ need:["A free Cloudflare account (use ffs.fssoftwares@gmail.com).","The site <code>{{DOMAIN}}</code> added on the Free plan and showing <b>Active</b>.","Your 32-character <b>Account ID</b> (public, not a secret).","A custom <b>API token</b> with the permissions listed below (a secret: shown once)."],
+ steps:["Sign up at <code>dash.cloudflare.com/sign-up</code> and verify the email.","<b>Add a domain</b> &gt; <code>{{DOMAIN}}</code> &gt; Free plan. Cloudflare shows two nameservers: give them to Namecheap (above).","Copy the Account ID: the site &gt; Overview &gt; right column.","My Profile &gt; API Tokens &gt; <b>Create Token</b> &gt; Custom token, name <code>tophcomm go-live</code>.","Permissions, Zone: Zone Read, Zone Settings Edit, DNS Edit, DNSSEC Edit, Email Routing Rules Edit, Transform Rules Edit.","Permissions, Account: Workers KV Storage Edit, Turnstile Edit, Access Apps and Policies Edit, Access Organizations Read, Email Routing Addresses Edit.","Account Resources: your account. Zone Resources: the zone <code>{{DOMAIN}}</code>. Create and copy the token once into a password manager.","Run <code>GO-LIVE.bat</code>: it verifies the token, waits for Active, then applies HTTPS rules, GitHub Pages DNS, CAA, DNSSEC, KV, Turnstile, Access, and the header rule."],
+ values:[["Account ID",0,"go-live.config.json (public)"],["API token",1,"Typed into the GO-LIVE window; memory only. Revoke after launch."],["HSTS, SSL Full (strict), CAA, DNSSEC",0,"Set by the setup"]],
+ proofs:[["Site is Active and DNS resolves through Cloudflare",'nslookup {{DOMAIN}} 1.1.1.1',"Addresses returned (Cloudflare proxy addresses once the proxy is on)."],["HTTPS works and security headers are present",'curl.exe -sI https://{{DOMAIN}}',"<code>HTTP/2 200</code> plus <code>content-security-policy</code>, <code>x-content-type-options: nosniff</code> and <code>strict-transport-security</code>."],["HTTP redirects to HTTPS",'curl.exe -sI http://{{DOMAIN}}',"A <code>301</code> or <code>308</code> with a <code>location: https://</code> line."]],
+ fails:[["Zone stays Pending","The Namecheap nameservers are not exactly the two Cloudflare shows."],["Error 525 or 526 in the browser","Proxy is on but GitHub has no certificate yet. Set the A, AAAA and www records to DNS only, wait for the GitHub certificate, switch them back."],["Redirect loop","SSL/TLS mode is Flexible. Set <b>Full (strict)</b>."],["Authentication error / code 10000 in setup","The token is missing a permission above, or the wrong zone."]],
+ undo:"Set the A, AAAA and www records to <b>DNS only</b> (grey cloud). To disable the header rule: Rules &gt; Transform Rules &gt; turn off <i>Tophcomm security headers</i>."},
+{id:"github",name:"GitHub (code, Actions, Pages)",short:"Holds the public repository, builds with Actions, and serves the site on Pages.",needs:[],
+ need:["The GitHub account that owns <code>{{OWNER}}</code> (an organisation owner if it is an organisation).","GitHub CLI signed in with the <code>workflow</code> permission (the batch file does this).","A <b>public</b> repository: free Pages needs it, and nothing secret is ever in it."],
+ steps:["<code>gh auth login --hostname github.com --git-protocol https --web --scopes workflow</code> (opens your browser; paste the one-time code).","<code>gh repo create {{OWNER}}/{{REPO}} --public</code> (or let GO-LIVE.bat do it).","Settings &gt; <b>Pages</b> &gt; Build and deployment &gt; Source: <b>GitHub Actions</b>.","Settings &gt; Secrets and variables &gt; Actions &gt; <b>Variables</b>: <code>VITE_FORMS_ENDPOINT</code>, <code>VITE_SITE_LIVE=true</code>, <code>VITE_TURNSTILE_SITE_KEY</code>, and optional <code>VITE_CAL_LINK</code>, <code>VITE_GA4_ID</code>, <code>VITE_CF_ANALYTICS_TOKEN</code>.","Push <code>main</code>, then run the <b>Deploy to GitHub Pages</b> workflow and wait for green.","After the certificate is issued: Settings &gt; Pages &gt; Custom domain <code>{{DOMAIN}}</code> and tick <b>Enforce HTTPS</b> (GO-LIVE.bat does this)."],
+ values:[["VITE_* build variables",0,"GitHub Actions variables (public by design)"],["Any secret",1,"<b>Never</b> in GitHub for this project: secrets live in the Cloudflare Worker."]],
+ proofs:[["You are signed in with the right permission",'gh auth status',"<code>Logged in to github.com</code> and <code>workflow</code> in the token scopes."],["The repository exists and is public",'gh repo view {{OWNER}}/{{REPO}} --json visibility,url',"<code>\"visibility\":\"PUBLIC\"</code>."],["Pages builds with Actions",'gh api repos/{{OWNER}}/{{REPO}}/pages --jq ".build_type, .cname, .https_enforced"',"<code>workflow</code>, then <code>{{DOMAIN}}</code>, then <code>true</code> once finished."],["Latest deploy is green",'gh run list --workflow deploy.yml --repo {{OWNER}}/{{REPO}} --limit 1',"Status <code>completed</code>, conclusion <code>success</code>."]],
+ fails:[["Owner not found","The name is not the account or organisation you own. Run <code>gh api user --jq .login</code> and use that, or the organisation name."],["Push refused: workflow scope","<code>gh auth refresh -s workflow</code>."],["Bad credentials","An old <code>GH_TOKEN</code> environment variable overrides your login. Remove it in Windows Environment Variables."],["Repository creation failed","You are not an owner of the organisation, or SSO needs authorising in the browser."]],
+ undo:"Set the Actions variable <code>VITE_SITE_LIVE</code> to <code>false</code> and re-run the workflow to hold the site back, or remove the custom domain in Settings &gt; Pages."},
+{id:"email",name:"Cloudflare Email Routing and Gmail",short:"Thirteen @tophcomm.systems addresses forwarding to one Gmail inbox.",needs:["cloudflare"],
+ need:["The zone Active in Cloudflare.","Access to <code>ffs.fssoftwares@gmail.com</code> to click one verification link."],
+ steps:["The setup turns on Email Routing (adds MX and SPF records) and creates the 13 aliases: hello, sales, support, security, privacy, fritz, firenze, discovery and reserved1 to reserved5.","Open Gmail: Cloudflare sent a verification email to <code>ffs.fssoftwares@gmail.com</code>. Click the link. <b>Until you do, nothing forwards.</b>","Cloudflare &gt; Email &gt; Email Routing &gt; Destination addresses: it should say <b>Verified</b>.","Optional: Gmail &gt; Settings &gt; Accounts &gt; Send mail as, to reply from an alias."],
+ values:[["Forward-to address",0,"Set in the setup script"],["No secret",0,"Receiving is free and needs no key"]],
+ proofs:[["MX records point to Cloudflare",'nslookup -type=MX {{DOMAIN}} 1.1.1.1',"Three <code>mx.cloudflare.net</code> lines."],["End-to-end",'(send a message to hello@{{DOMAIN}} from another account)',"It arrives in the Gmail inbox within a minute."]],
+ fails:[["Mail never arrives","The Gmail destination is not verified yet, or it is in Spam."],["Two copies of each form email","The Worker <code>MAIL_TO</code> and the routing both deliver to Gmail. Use one."]],
+ undo:"Cloudflare &gt; Email &gt; Email Routing &gt; Routing rules: disable a rule, or Disable Email Routing."},
+{id:"worker",name:"Cloudflare Worker and KV (forms and console API)",short:"The only server-side code: handles the forms and the console's saving.",needs:["cloudflare"],
+ need:["Node 20+ (installed by the batch file).","A browser sign-in for <b>wrangler login</b> (separate from the API token).","The KV id written into <code>workers/contact-form/wrangler.toml</code> by the setup."],
+ steps:["Setup creates the KV namespace <code>FORMS_KV</code> and writes its id into wrangler.toml.","<code>cd workers\\contact-form</code> &gt; <code>npm ci</code> &gt; <code>npx wrangler login</code> (browser, click Allow).","<code>npx wrangler deploy</code> publishes <code>forms.{{DOMAIN}}</code>.","Set the three secrets from memory: <code>TURNSTILE_SECRET</code>, <code>RESEND_API_KEY</code>, <code>IP_HASH_SALT</code> (GO-LIVE.bat does this, so nothing is typed into a history file)."],
+ values:[["TURNSTILE_SECRET",1,"Worker secret"],["RESEND_API_KEY",1,"Worker secret"],["IP_HASH_SALT",1,"Worker secret (random, generated)"],["KV id, ACCESS_AUD, ACCESS_TEAM_DOMAIN",0,"wrangler.toml (public identifiers)"]],
+ proofs:[["The Worker answers",'curl.exe -s https://forms.{{DOMAIN}}/api/config',"JSON containing <code>\"version\"</code>."],["Unknown origins are refused",'curl.exe -s -o NUL -w "%{http_code}" -X POST https://forms.{{DOMAIN}}/api/contact',"A <code>4xx</code> code, not <code>200</code>."]],
+ fails:[["Route or zone error on deploy","The zone is not Active yet."],["Forms say verification failed","The Turnstile secret does not match the site key."],["Not answering right after deploy","A new custom domain and certificate can take 5 to 15 minutes."]],
+ undo:"<code>npx wrangler delete</code> removes the Worker; the static site keeps working but forms and the console stop."},
+{id:"turnstile",name:"Cloudflare Turnstile (spam protection)",short:"The invisible check on the contact and quote forms.",needs:["cloudflare"],
+ need:["The widget <b>Tophcomm forms</b> covering <code>{{DOMAIN}}</code> and <code>www.{{DOMAIN}}</code> (created by the setup).","The public <b>site key</b> and the private <b>secret key</b>."],
+ steps:["The setup creates the widget and prints the <b>site key</b>; it is saved as the Actions variable <code>VITE_TURNSTILE_SITE_KEY</code>.","Get the secret: Cloudflare dashboard &gt; <b>Turnstile</b> &gt; Tophcomm forms &gt; Settings &gt; copy the secret key (if hidden, use <b>Rotate secret key</b>; nothing else uses it yet).","Paste the secret into the GO-LIVE window when asked; it goes to the Worker as <code>TURNSTILE_SECRET</code>.","You can also change the site key later in Console &gt; Integrations."],
+ values:[["Site key",0,"GitHub variable, or Console > Integrations"],["Secret key",1,"Worker secret only"]],
+ proofs:[["The live page carries your site key",'curl.exe -s https://{{DOMAIN}}/get-quote/',"The page loads (the key is applied by the app at run time; confirm by submitting the form)."],["A real submission passes",'(open https://{{DOMAIN}}/contact and send a message)',"A success message appears and the email arrives."]],
+ fails:[["Widget does not appear","The domain is missing from the widget's domain list, or the site key variable is empty."],["Always fails","Site key and secret belong to different widgets."]],
+ undo:"Delete or disable the widget in Turnstile; the forms then reject submissions until a new one is set."},
+{id:"access",name:"Cloudflare Access (Zero Trust) for the console",short:"Locks the admin console behind a one-time-code login.",needs:["cloudflare","worker"],
+ need:["A Zero Trust team name on the Free plan (a card may be requested for verification; Free is $0).","Your team domain, like <code>{{TEAM}}.cloudflareaccess.com</code>.","Admin emails allowed in: <code>ffs.fssoftwares@gmail.com</code>, <code>fritz@tophcomm.systems</code>."],
+ steps:["Open <code>one.dash.cloudflare.com</code> &gt; choose a <b>team name</b> &gt; Free plan.","Setup creates the application <b>Tophcomm console API</b> on <code>forms.{{DOMAIN}}/api/admin</code> with an admins-only policy and writes <code>ACCESS_TEAM_DOMAIN</code> and <code>ACCESS_AUD</code> into wrangler.toml.","Redeploy the Worker so it picks them up (GO-LIVE.bat does).","Open <code>https://{{DOMAIN}}/console</code> and sign in with the one-time code sent to an allowed email."],
+ values:[["Team domain and AUD tag",0,"wrangler.toml (public identifiers)"],["Admin emails",0,"wrangler.toml ADMIN_EMAILS and the Access policy"]],
+ proofs:[["The admin API is locked",'curl.exe -s -o NUL -w "%{http_code}" https://forms.{{DOMAIN}}/api/admin/state',"<code>302</code>, <code>401</code> or <code>403</code>. Never <code>200</code>."],["You can sign in",'(open https://{{DOMAIN}}/console)',"The Access login appears, then the console Overview."]],
+ fails:[["Console says not set up","Zero Trust or the Access app is missing, or the AUD is empty: re-run the Cloudflare phase, then deploy the Worker."],["Signed in but denied","Your email is not in the Access policy or <code>ADMIN_EMAILS</code>."]],
+ undo:"Zero Trust &gt; Access &gt; Applications &gt; revoke sessions or delete the app. The console then locks itself (it fails closed)."},
+{id:"resend",name:"Resend (sending the form emails)",short:"Sends the website's form emails from forms@tophcomm.systems.",needs:["cloudflare","worker"],
+ need:["A free Resend account.","A <b>Full access</b> API key while connecting (so the domain and DNS records can be added), swapped for a <b>Sending access</b> key afterwards."],
+ steps:["Sign up at <code>resend.com</code> with the same Gmail.","API Keys &gt; Create &gt; <b>Full access</b> &gt; copy (starts with <code>re_</code>).","Paste it into the GO-LIVE window: it adds the domain, creates SPF and DKIM in Cloudflare, adds a DMARC record (monitor mode) and asks Resend to verify.","If you prefer by hand: Resend &gt; Domains &gt; Add Domain &gt; copy each record into Cloudflare DNS with Proxy set to <b>DNS only</b> &gt; Verify.","Within a week: create a <b>Sending access</b> key limited to the domain, update <code>RESEND_API_KEY</code> in the Worker, then delete the Full access key."],
+ values:[["Resend API key",1,"Worker secret RESEND_API_KEY"],["SPF, DKIM, DMARC records",0,"Cloudflare DNS (public)"]],
+ proofs:[["DKIM record is published",'nslookup -type=TXT resend._domainkey.{{DOMAIN}} 1.1.1.1',"A text record starting <code>p=</code>."],["DMARC record is published",'nslookup -type=TXT _dmarc.{{DOMAIN}} 1.1.1.1',"<code>v=DMARC1; p=none; rua=mailto:security@...</code>."],["Domain shows Verified in Resend",'(Resend dashboard &gt; Domains)',"Status <b>Verified</b>."]],
+ fails:[["Forms succeed but no email","The domain is not verified yet, or the key is wrong."],["Setup says the key cannot add a domain","It is a sending-only key. Add the domain by hand as above."]],
+ undo:"Resend &gt; API Keys &gt; delete the key; remove the Resend DNS records in Cloudflare if you stop using it."},
+{id:"cal",name:"Cal.com (booking)",short:"The Book a call dialog on the site.",needs:["github"],
+ need:["A Cal.com account and an event type such as <b>Discovery call</b>."],
+ steps:["Create the event at <code>cal.com</code>.","Your link is <code>username/event-name</code>.","Set it as the Actions variable <code>VITE_CAL_LINK</code> (GO-LIVE reads it from go-live.config.json) <b>or</b> in Console &gt; Integrations, which needs no redeploy."],
+ values:[["Booking link",0,"GitHub variable or Console > Integrations"]],
+ proofs:[["The booking page exists",'curl.exe -sI https://cal.com/YOURUSERNAME/discovery-call',"<code>HTTP/2 200</code>."],["It opens on the site",'(open https://{{DOMAIN}}/contact and press Book a call)',"The Cal.com scheduler appears in the dialog."]],
+ fails:[["Dialog is blank","The link is wrong, or the event is hidden/private in Cal.com."]],
+ undo:"Clear the link in Console &gt; Integrations; the button falls back to the contact page."},
+{id:"analytics",name:"Analytics (Cloudflare Web Analytics, optional GA4)",short:"Visitor statistics without cookies; GA4 only after consent.",needs:["cloudflare"],
+ need:["Optional: a Web Analytics beacon token (public).","Optional: a GA4 measurement id <code>G-XXXXXXXXXX</code>."],
+ steps:["Cloudflare &gt; Analytics &amp; Logs &gt; <b>Web Analytics</b> &gt; Add a site &gt; <code>{{DOMAIN}}</code> &gt; copy the token only.","Set <code>VITE_CF_ANALYTICS_TOKEN</code> (or Console &gt; Integrations).","For GA4, set the id the same way. It loads only after a visitor accepts, and never when they send Do Not Track or Global Privacy Control."],
+ values:[["Beacon token, GA4 id",0,"GitHub variables or Console > Integrations (public)"]],
+ proofs:[["Consent banner appears when GA4 is set",'(open https://{{DOMAIN}} in a private window)',"A banner offers Accept and Decline. Nothing from Google loads before you accept."]],
+ fails:[["No data in Cloudflare","Give it a few minutes and visit the site; ad blockers hide the beacon."]],
+ undo:"Clear the ids in the console; the scripts stop loading."},
+{id:"spline",name:"Spline (3D hero scene)",short:"The 3D scene in the home page hero.",needs:[],
+ need:["Default: the template scene already in the site (you confirmed the right to keep it).","Optional: your own scene exported from Spline."],
+ steps:["In Spline: Export &gt; <b>Code</b> or <b>Viewer</b> &gt; copy the <code>.splinecode</code> URL (hosted at <code>prod.spline.design</code>).","Console &gt; Design (or Site) &gt; hero scene URL &gt; paste &gt; Preview draft &gt; Publish."],
+ values:[["Scene URL",0,"Console (public)"]],
+ proofs:[["The scene host is allowed",'curl.exe -sI https://prod.spline.design',"Any HTTP response: the host is reachable. The site policy already allows <code>*.spline.design</code>."]],
+ fails:[["Hero shows a still image","WebGL is off or the scene URL is unreachable; the poster image is the fallback by design."]],
+ undo:"Clear the URL in the console to return to the template scene."},
+{id:"claude",name:"Claude connectors (Cloudflare, Resend, Gmail)",short:"Optional: lets Claude run or check these services for you inside claude.ai.",needs:[],
+ need:["A claude.ai account (the connector menus can differ by plan)."],
+ steps:["In claude.ai open <b>Settings &gt; Connectors</b> (or the + menu in a chat &gt; Connectors).","Find <b>Cloudflare</b>, <b>Resend</b> and <b>Gmail</b> in the directory. GitHub access in the coding session comes from the GitHub app connection on your claude.ai account.","Click <b>Connect</b>, sign in to each service and approve only the scopes you accept. Each is an OAuth sign-in: you never paste a password into Claude.","Start a new message and ask Claude to use the connector. It then loads in that chat.","When launch is done, you can disconnect any of them in the same menu."],
+ values:[["OAuth approvals",0,"Held by claude.ai, revocable in the service's own connected-apps list"]],
+ proofs:[["Connector is listed as connected",'(claude.ai &gt; Settings &gt; Connectors)',"Status shows connected for each one you added."]],
+ fails:[["Connector not in the list","The directory is searched by name; it may not be available on every plan. Use GO-LIVE.bat instead, which needs no connector."]],
+ undo:"Settings &gt; Connectors &gt; Disconnect, and revoke the app inside Cloudflare, Resend or Google."}
+];
+var NAME={};C.forEach(function(c){NAME[c.id]=c.name});
+
+/* ------------------------------------------------------------ architecture diagram */
+var NODES=[
+ ["namecheap","Namecheap","registrar",20,40,150,54,"namecheap"],
+ ["visitor","Visitor browser","tophcomm.systems",20,130,150,54,"namecheap"],
+ ["admin","You (console)","/console",20,212,150,54,"access"],
+ ["cloudflare","Cloudflare edge","DNS, HTTPS, proxy, headers",250,40,210,84,"cloudflare"],
+ ["access","Cloudflare Access","one-time-code login",250,208,210,62,"access"],
+ ["email","Email Routing","13 aliases",250,338,210,62,"email"],
+ ["github","GitHub Pages","static site from Actions",540,40,200,62,"github"],
+ ["worker","Worker + KV","forms and console API",540,208,200,70,"worker"],
+ ["turnstile","Turnstile","spam check",790,208,150,54,"turnstile"],
+ ["resend","Resend","sends form emails",790,296,150,54,"resend"],
+ ["cal","Cal.com","booking embed",790,40,150,54,"cal"],
+ ["spline","Spline","3D hero scene",790,116,150,54,"spline"],
+ ["gmail","Gmail inbox","ffs.fssoftwares",790,400,150,54,"email"]
+];
+var EDGES=[
+ ["namecheap","cloudflare","M170 67 H250","points to",0],
+ ["visitor","cloudflare","M170 157 H204 V96 H250","https",0],
+ ["cloudflare","github","M460 70 H540","origin",0],
+ ["github","cal","M740 58 H790","embed",0],
+ ["github","spline","M740 90 C765 90 765 143 790 143","scene",0],
+ ["cloudflare","worker","M460 110 H500 V222 H540","forms",0],
+ ["admin","access","M170 239 H250","sign in",1],
+ ["access","worker","M460 254 H540","console API",1],
+ ["worker","turnstile","M740 234 H790","verify",0],
+ ["worker","resend","M740 262 C765 262 765 323 790 323","send",0],
+ ["email","gmail","M460 369 H520 V427 H790","forward",0]
+];
+function diagram(){
+  var s='<svg viewBox="0 0 960 480" role="group" aria-labelledby="dg-t" xmlns="http://www.w3.org/2000/svg"><title id="dg-t">How the services connect</title>';
+  s+='<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--muted)"/></marker><marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--accent)"/></marker></defs>';
+  s+='<rect class="grp" x="236" y="20" width="238" height="402" rx="14"/><text class="grp-t" x="248" y="36">Cloudflare account</text>';
+  s+='<rect class="grp" x="526" y="20" width="228" height="278" rx="14"/><text class="grp-t" x="538" y="36">Hosting and code</text>';
+  EDGES.forEach(function(e){s+='<path class="edge'+(e[4]?" sec":"")+'" d="'+e[2]+'" marker-end="url(#'+(e[4]?"ar2":"ar")+')"/>'});
+  var lab=[["points to",176,60],["https",172,150],["origin",474,62],["embed",748,50],["scene",748,106],["forms",506,170],["sign in",180,232],["console API",470,272],["verify",746,226],["send",748,280],["forward",640,420]];
+  lab.forEach(function(l){s+='<text class="elabel" x="'+l[1]+'" y="'+l[2]+'">'+l[0]+'</text>'});
+  NODES.forEach(function(n){
+    var st=saved["st:"+n[7]]||"",col=st==="connected"?"var(--ok)":st==="blocked"?"var(--bad)":st==="working"?"var(--warn)":"var(--line)";
+    s+='<a class="node" href="#c-'+n[7]+'" aria-label="'+esc(n[1])+': '+esc(n[2])+', open its guide"><rect x="'+n[3]+'" y="'+n[4]+'" width="'+n[5]+'" height="'+n[6]+'" rx="10"/><text x="'+(n[3]+12)+'" y="'+(n[4]+23)+'">'+esc(n[1])+'</text><text class="sub" x="'+(n[3]+12)+'" y="'+(n[4]+41)+'">'+esc(n[2])+'</text><circle class="st-dot" data-dot="'+n[7]+'" cx="'+(n[3]+n[5]-14)+'" cy="'+(n[4]+14)+'" r="5" fill="'+col+'"/></a>';
+  });
+  return s+'</svg>';
+}
+
+/* ------------------------------------------------------------ order of connection */
+var ORDER=[
+ ["namecheap","Start the nameserver change first","It is the slowest step (minutes to hours), so everything else can proceed while it propagates."],
+ ["cloudflare","Cloudflare account, site, API token","The zone must read Active before DNS, email, Turnstile, Access or the Worker can be set up."],
+ ["github","GitHub: sign in, create the public repository, set Pages to Actions","Independent of Cloudflare, so do it while the nameservers propagate."],
+ ["email","Email Routing and the Gmail verification","Created by the Cloudflare setup; click the Gmail link as soon as it arrives."],
+ ["turnstile","Turnstile widget","Created by the setup; you collect the secret key for the Worker."],
+ ["resend","Resend domain, SPF, DKIM","Needs the zone Active (DNS records are added automatically)."],
+ ["worker","Deploy the Worker and set its three secrets","Needs the KV id, the Turnstile secret and the Resend key."],
+ ["access","Zero Trust team and the console lock","Needs the Worker deployed so the console API exists."],
+ ["cal","Cal.com booking link, analytics, optional own 3D scene","Public values only; can also be set later in the console."],
+ ["github","Deploy, attach the domain, enforce HTTPS","The last step: GitHub issues its certificate while DNS points straight at GitHub, then the proxy goes back on."]
+];
+
+/* ------------------------------------------------------------ sections */
+var SECTIONS=[];
+var STATE_OPTS=[["","Not started"],["working","In progress"],["connected","Connected"],["blocked","Blocked"]];
+function stateSel(id){return '<label class="sr" for="st-'+id+'" style="position:absolute;left:-9999px">Status of '+esc(NAME[id])+'</label><select class="ststate" id="st-'+id+'" data-st="'+id+'" data-v="'+(saved["st:"+id]||"")+'">'+STATE_OPTS.map(function(o){return '<option value="'+o[0]+'"'+((saved["st:"+id]||"")===o[0]?" selected":"")+'>'+o[1]+'</option>'}).join("")+'</select>'}
+function cmdBlock(c){return '<div class="cmdrow"><pre class="cmd" tabindex="0" aria-label="Command" data-tpl="'+esc(c)+'">'+esc(fill(c))+'</pre><button class="btn" type="button" data-copytpl="1">Copy</button></div>'}
+function connHtml(c,i){
+  var h='<details class="conn" id="c-'+c.id+'"'+(i===0?" open":"")+'><summary><span class="nm">'+(i+1)+'. '+c.name+'</span><span class="sh">'+c.short+'</span></summary><div class="cbody">';
+  h+='<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:4px"><b style="font-size:13px">Status</b>'+stateSel(c.id)+(c.needs.length?'<span class="needs">Connect after: '+c.needs.map(function(n){return '<span class="pill"><a href="#c-'+n+'" data-open="'+n+'">'+esc(NAME[n])+'</a></span>'}).join("")+'</span>':'<span class="pill">No prerequisites</span>')+'</div>';
+  h+='<h3>You need</h3><ul>'+c.need.map(function(x){return '<li data-tpl="'+esc(x)+'">'+fill(x)+'</li>'}).join("")+'</ul>';
+  h+='<h3>Connect it</h3>'+c.steps.map(function(x,k){var key="t:"+c.id+":"+k;return '<div class="chk"><input type="checkbox" id="'+key+'" data-tick="'+key+'"'+(saved[key]?" checked":"")+'><label for="'+key+'" data-tpl="'+esc(x)+'" style="color:var(--muted);font-size:14px">'+fill(x)+'</label></div>'}).join("");
+  h+='<h3>Where the values go</h3><table class="t"><thead><tr><th>Value</th><th>Kind</th><th>Goes to</th></tr></thead><tbody>'+c.values.map(function(v){return '<tr><td>'+v[0]+'</td><td><span class="secretpill '+(v[1]?"s":"p")+'">'+(v[1]?"secret":"public")+'</span></td><td>'+v[2]+'</td></tr>'}).join("")+'</tbody></table>';
+  h+='<h3>Prove it works</h3>'+c.proofs.map(function(p){var isCmd=p[1].charAt(0)!=="(";return '<div class="proof"><b>'+p[0]+'</b>'+(isCmd?cmdBlock(p[1]):'<p>'+fill(p[1].slice(1,-1))+'</p>')+'<div class="ex"><b>Expect:</b> <span data-tpl="'+esc(p[2])+'">'+fill(p[2])+'</span></div></div>'}).join("");
+  h+='<h3>If it fails</h3>'+c.fails.map(function(f){return '<div class="fail"><b>'+f[0]+'.</b> '+f[1]+'</div>'}).join("");
+  h+='<h3>Undo</h3><p>'+c.undo+'</p>';
+  return h+'</div></details>';
+}
+function allChecks(){
+  var out=["REM Secret-free connection checks for "+DOMAIN+". Paste into a Command Prompt.",""];
+  C.forEach(function(c){var any=c.proofs.filter(function(p){return p[1].charAt(0)!=="("});if(!any.length)return;out.push("REM --- "+c.name);any.forEach(function(p){out.push("REM "+p[0]);out.push(fill(p[1]))});out.push("")});
+  return out.join("\r\n");
+}
+var INPUTS=''
++'<div class="grid">'
++'<div class="field"><label for="f-owner">GitHub owner <em aria-hidden="true">*</em></label><input type="text" id="f-owner" autocomplete="off" spellcheck="false"><div class="hint">Run <code>gh api user --jq .login</code> if unsure, or use your organisation name.</div><div class="err" id="e-owner" role="alert"></div></div>'
++'<div class="field"><label for="f-repo">Repository <em aria-hidden="true">*</em></label><input type="text" id="f-repo" autocomplete="off" spellcheck="false"><div class="err" id="e-repo" role="alert"></div></div>'
++'<div class="field"><label for="f-team">Zero Trust team name</label><input type="text" id="f-team" autocomplete="off" spellcheck="false" placeholder="for example tophcomm"><div class="hint">Only used to show your team domain in the guide.</div><div class="err" id="e-team" role="alert"></div></div>'
++'</div><div class="notice" role="note" style="margin-top:14px"><b>Secrets are refused here.</b> Tokens, API keys and private keys are detected and blocked.</div>'
++'<p class="hint" style="margin-top:10px">Domain is fixed at <code>tophcomm.systems</code>. Every command below updates as you type.</p>';
+var DIAG='<div class="diagram" id="diagram"></div><div class="legend2"><span><i></i>request or data flow</span><span><i class="a"></i>admin and console path</span><span>Click a box to open its guide. The dot shows its status.</span></div>'
++'<details style="margin-top:12px"><summary style="cursor:pointer;color:var(--fg);font-size:13.5px">Text version of the diagram</summary><ul style="color:var(--muted);font-size:14px"><li>Visitors reach Cloudflare (DNS, HTTPS, proxy and security headers), which serves the static site from GitHub Pages. Namecheap only points the domain at Cloudflare.</li><li>The site embeds Cal.com for bookings and a Spline 3D scene in the hero.</li><li>Form posts go through Cloudflare to the Worker, which checks Turnstile, rate-limits with KV and sends email through Resend.</li><li>You sign in to the console through Cloudflare Access; it calls the Worker&rsquo;s admin API, which stores settings in KV.</li><li>Email Routing forwards the 13 addresses to your Gmail inbox.</li></ul></details>';
+var ORDER_HTML='<ol class="order">'+ORDER.map(function(o){return '<li><div><h3>'+o[1]+'</h3><p>'+o[2]+'</p><div class="needs"><span class="pill"><a href="#c-'+o[0]+'" data-open="'+o[0]+'">Open: '+esc(NAME[o[0]])+'</a></span></div></div></li>'}).join("")+'</ol><p class="hint" style="margin-top:10px"><b>Shortcut:</b> <code>GO-LIVE.bat</code> performs this whole order and pauses where only you can act. This page explains and verifies each link.</p>';
+var CHECKS_HTML='<p>Every command below needs <b>no secret</b>. They use <code>curl.exe</code> and <code>nslookup</code>, which are built into Windows 10 and 11, and the GitHub CLI (<code>gh</code>). Run them in a Command Prompt.</p><div class="toolbar"><button class="btn primary" type="button" id="copyAll">Copy all secret-free checks</button></div><pre class="cmd" id="allChecks" tabindex="0" aria-label="All secret-free checks" style="max-height:340px"></pre>';
+var KEYS_HTML='<table class="t"><thead><tr><th>Rule</th><th>Why</th></tr></thead><tbody>'
++'<tr><td>Secrets live only in the Cloudflare Worker, never in GitHub or the repository.</td><td>The repository must be public for free Pages.</td></tr>'
++'<tr><td>Type secrets into the GO-LIVE window or <code>wrangler secret put</code>, never into this page, chat or a file.</td><td>They stay in memory and go straight to the service.</td></tr>'
++'<tr><td>Use the smallest token that works, and revoke the go-live Cloudflare token after launch.</td><td>A leaked broad token is the biggest risk.</td></tr>'
++'<tr><td>Swap the Resend Full access key for a Sending access key limited to the domain.</td><td>The Worker only needs to send.</td></tr>'
++'<tr><td>Review the connected apps in Cloudflare, GitHub, Google and Resend every quarter.</td><td>Remove anything you no longer use.</td></tr>'
++'</tbody></table>';
+var REPORT_HTML='<p class="hint">Press <b>Build report</b>, copy it and paste it into the chat. It includes statuses, ticks and your notes, and never secrets.</p><div id="repRows"></div><div class="field wide" style="margin-top:14px"><label for="r-notes">Anything else I should know</label><textarea id="r-notes"></textarea></div><div class="field wide" style="margin-top:12px"><label for="r-log">If something failed: paste the last lines of the error</label><textarea id="r-log" spellcheck="false" style="font:12.5px/1.5 ui-monospace,Consolas,monospace"></textarea><div class="hint">Check it first; it should contain no key.</div><div class="err" id="e-log" role="alert"></div></div><div class="sectionfoot"><span class="status" id="repStatus" role="status" aria-live="polite"></span><span style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" type="button" id="repBuild">Build report</button><button class="btn" type="button" id="repCopy" disabled>Copy report</button></span></div><textarea id="repOut" readonly aria-label="Report to paste into the chat" style="margin-top:12px;min-height:220px;width:100%;font:12.5px/1.5 ui-monospace,Consolas,monospace" hidden></textarea>';
+
+var ALL=[
+ {id:"inputs",title:"1. Your names",chip:"You",desc:"Public values only. They personalise every command.",html:INPUTS_HTML_PLACEHOLDER()},
+ {id:"map",title:"2. The whole picture",chip:"Map",desc:"Ten services, one path from visitor to inbox.",html:DIAG},
+ {id:"order",title:"3. Connect them in this order",chip:"Do",desc:"Each step unlocks the next. The slow one goes first.",html:ORDER_HTML},
+ {id:"connectors",title:"4. The connectors",chip:"Guide",desc:"Open each one: what you need, the steps, how to prove it, what to do if it fails, how to undo.",html:'<div class="toolbar" style="margin-top:0"><button class="btn" type="button" id="openAll">Expand all</button><button class="btn" type="button" id="closeAll">Collapse all</button></div>'+C.map(connHtml).join("")},
+ {id:"proof",title:"5. Test every connection at once",chip:"Verify",desc:"Secret-free commands for your own computer.",html:CHECKS_HTML},
+ {id:"keys",title:"Keeping the connections safe",chip:"Rules",desc:"Five rules that matter more than any setting.",html:KEYS_HTML},
+ {id:"report",title:"6. Report back to Claude",chip:"You",desc:"One paste tells me exactly where you are.",html:REPORT_HTML}
+];
+function INPUTS_HTML_PLACEHOLDER(){return INPUTS}
+
+function sectionHtml(sec){return '<section class="card" id="'+sec.id+'" aria-labelledby="h-'+sec.id+'"><header><div><h2 id="h-'+sec.id+'">'+sec.title+'</h2><p>'+sec.desc+'</p></div><span class="chip">'+sec.chip+'</span></header><div class="body">'+sec.html+'</div></section>'}
+$("#sections").innerHTML=ALL.map(sectionHtml).join("");
+$("#toc").innerHTML=ALL.map(function(s){return '<a href="#'+s.id+'">'+s.title.replace(/^\d+\.\s*/,"")+'</a>'}).join("");
+$("#diagram").innerHTML=diagram();
+
+/* ------------------------------------------------------------ behaviour */
+function refreshTemplates(){
+  $$("pre[data-tpl]").forEach(function(p){var t=fill(p.getAttribute("data-tpl"));p.textContent=t});
+  $$("[data-tpl]").forEach(function(n){if(n.tagName!=="PRE")n.innerHTML=fill(n.getAttribute("data-tpl"))});
+  $("#allChecks").textContent=allChecks();
+}
+function refreshDots(){
+  $$("[data-dot]").forEach(function(d){var st=saved["st:"+d.getAttribute("data-dot")]||"";d.setAttribute("fill",st==="connected"?"var(--ok)":st==="blocked"?"var(--bad)":st==="working"?"var(--warn)":"var(--line)")});
+  var n=C.filter(function(c){return saved["st:"+c.id]==="connected"}).length;
+  $("#progText").textContent=n+" of "+C.length+" connected";
+  var pct=Math.round(n/C.length*100);$("#meterFill").style.width=pct+"%";$("#meter").setAttribute("aria-valuenow",String(pct));
+}
+var SECRET_RE=[/(^|[^A-Za-z0-9])re_[A-Za-z0-9]{16,}/,/\bsk_(live|test)_/i,/\bghp_[A-Za-z0-9]{20,}|github_pat_/,/-----BEGIN/,/^[A-Za-z0-9_-]{40}$/,/bearer\s+\S{20,}/i,/AKIA[0-9A-Z]{16}/];
+function looksSecret(v){return SECRET_RE.some(function(r){return r.test(v)})}
+function readP(){
+  var o=$("#f-owner").value.trim(),r=$("#f-repo").value.trim(),t=$("#f-team").value.trim(),ok=true;
+  function err(id,m){$("#e-"+id).textContent=m;$("#f-"+id).setAttribute("aria-invalid",m?"true":"false");if(m)ok=false}
+  err("owner",looksSecret(o)?"That looks like a secret. Remove it.":/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/.test(o)?"":"Letters, numbers and single hyphens.");
+  err("repo",looksSecret(r)?"That looks like a secret. Remove it.":/^[A-Za-z0-9._-]{1,100}$/.test(r)?"":"Letters, numbers, dots, hyphens, underscores.");
+  err("team",looksSecret(t)?"That looks like a secret. Remove it.":(!t||/^[a-z0-9-]{1,63}$/i.test(t))?"":"Letters, numbers and hyphens.");
+  if(ok){P.owner=o;P.repo=r;P.team=t||"YOURTEAM";saved.owner=o;saved.repo=r;saved.team=t;persist();refreshTemplates()}
+}
+$("#f-owner").value=P.owner;$("#f-repo").value=P.repo;$("#f-team").value=saved.team||"";
+["#f-owner","#f-repo","#f-team"].forEach(function(s){$(s).addEventListener("input",readP)});
+refreshTemplates();refreshDots();
+
+document.addEventListener("change",function(e){
+  var t=e.target;
+  if(t.matches&&t.matches("[data-tick]")){saved[t.getAttribute("data-tick")]=t.checked;persist()}
+  if(t.matches&&t.matches("select[data-st]")){var id=t.getAttribute("data-st");saved["st:"+id]=t.value;t.setAttribute("data-v",t.value);persist();refreshDots()}
+});
+document.addEventListener("click",function(e){
+  var b=e.target.closest&&e.target.closest("[data-copytpl]");
+  if(b){var pre=b.parentNode.querySelector("pre");copy(pre.textContent,"Command");return}
+  var o=e.target.closest&&e.target.closest("[data-open]");
+  if(o){var d=$("#c-"+o.getAttribute("data-open"));if(d)d.open=true}
+  var a=e.target.closest&&e.target.closest('a.node');
+  if(a){var id=(a.getAttribute("href")||"").slice(3),d2=$("#c-"+id);if(d2)d2.open=true}
+});
+$("#openAll").addEventListener("click",function(){$$("details.conn").forEach(function(d){d.open=true})});
+$("#closeAll").addEventListener("click",function(){$$("details.conn").forEach(function(d){d.open=false})});
+$("#copyAll").addEventListener("click",function(){copy($("#allChecks").textContent,"All checks")});
+if(location.hash&&/^#c-/.test(location.hash)){var dd=$(location.hash);if(dd&&dd.tagName==="DETAILS")dd.open=true}
+
+var themeBtn=$("#themeBtn");
+function setTheme(t){document.documentElement.setAttribute("data-theme",t);try{localStorage.setItem("tc-hub-theme",t)}catch(e){}themeBtn.textContent=t==="dark"?"Light":"Dark";themeBtn.setAttribute("aria-label","Switch to "+(t==="dark"?"light":"dark")+" theme")}
+themeBtn.addEventListener("click",function(){setTheme(document.documentElement.getAttribute("data-theme")==="dark"?"light":"dark")});
+setTheme(document.documentElement.getAttribute("data-theme"));
+$("#printBtn").addEventListener("click",function(){$$("details.conn").forEach(function(d){d.open=true});window.print()});
+
+/* report */
+$("#repRows").innerHTML=C.map(function(c){return '<div class="statusrow"><span>'+esc(c.name)+'</span><span class="rowstate" data-rs="'+c.id+'"></span></div>'}).join("");
+function rowStates(){$$("[data-rs]").forEach(function(r){var v=saved["st:"+r.getAttribute("data-rs")]||"";var o=STATE_OPTS.filter(function(x){return x[0]===v})[0];r.textContent=o?o[1]:"Not started"})}
+rowStates();document.addEventListener("change",function(e){if(e.target.matches&&e.target.matches("select[data-st]"))rowStates()});
+$("#r-notes").value=saved.notes||"";$("#r-notes").addEventListener("input",function(){saved.notes=this.value;persist()});
+$("#repBuild").addEventListener("click",function(){
+  var log=$("#r-log").value;
+  if(/\bre_[A-Za-z0-9]{16,}|ghp_[A-Za-z0-9]{20,}|github_pat_|-----BEGIN|\b(?![a-f0-9]{40}\b)[A-Za-z0-9_-]{40}\b/.test(log)){$("#e-log").textContent="The pasted text contains something that looks like a key. Remove it and try again.";return}
+  $("#e-log").textContent="";
+  var L=["# Connector report","Generated: "+new Date().toISOString().replace("T"," ").slice(0,16)+" UTC","","- GitHub: "+P.owner+"/"+P.repo,"- Domain: "+DOMAIN,"","## Connectors"];
+  C.forEach(function(c){var v=saved["st:"+c.id]||"",o=STATE_OPTS.filter(function(x){return x[0]===v})[0];var steps=c.steps.length,done=c.steps.filter(function(_,k){return saved["t:"+c.id+":"+k]}).length;L.push("- "+c.name+": "+(o?o[1]:"Not started")+" ("+done+"/"+steps+" steps ticked)")});
+  var n=$("#r-notes").value.trim();if(n)L.push("","## Notes",n);
+  if(log.trim())L.push("","## Error text","```",log.trim(),"```");
+  var out=$("#repOut");out.hidden=false;out.value=L.join("\n");$("#repCopy").disabled=false;$("#repStatus").textContent="Report built. Copy it and paste it into the chat.";
+});
+$("#repCopy").addEventListener("click",function(){copy($("#repOut").value,"Report")});
+})();
+</script>
+</body>
+</html>

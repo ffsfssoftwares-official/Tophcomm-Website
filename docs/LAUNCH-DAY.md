@@ -1,5 +1,9 @@
 # Launch runbook (target go-live 2026-12-19)
 
+## Connector hub (how every service connects)
+
+`docs/handoff/Tophcomm-Connector-Hub.html` is the companion page: a map of every service, the order to connect them, and for each one what you need, the steps, how to prove it works, what to do if it fails and how to undo it. Open it in a browser. It stores ticks and statuses only in that browser, makes no network requests and refuses anything that looks like a secret.
+
 ## One-click way (Windows)
 
 1. Open `docs/handoff/Tophcomm-GoLive-Runbook.html` in a browser. Fill section 0, download `go-live.config.json` and put it next to `GO-LIVE.bat`. Open the accounts in section A (Cloudflare, Zero Trust, API token, Resend).
