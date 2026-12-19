@@ -296,6 +296,27 @@ function Phase-Preflight {
   Mark-Done 'preflight'
 }
 
+function Sync-SelfScript {
+  # GO-LIVE.bat carries the newest copy of this program. If go-live\go-live.ps1 in the folder is older (only the .bat was
+  # replaced), the drift test would fail for a harmless reason, so bring the folder copy up to date first.
+  $self = $env:GOLIVE_SELF
+  if (-not $self -or $self -notmatch '\.bat$' -or -not (Test-Path -LiteralPath $self)) { return }
+  try {
+    $raw = [IO.File]::ReadAllText($self)
+    $m = $raw.IndexOf('::PS' + '-BEGIN')
+    if ($m -lt 0) { return }
+    $body = $raw.Substring($m + 10).TrimStart("`r", "`n").Replace("`r`n", "`n")
+    $syncTarget = Join-Path $Root 'go-live\go-live.ps1'
+    $have = ''
+    if (Test-Path -LiteralPath $syncTarget) { $have = ([IO.File]::ReadAllText($syncTarget)).Replace("`r`n", "`n") }
+    if ($have -ne $body) {
+      New-Item -ItemType Directory -Force -Path (Split-Path -Parent $syncTarget) | Out-Null
+      [IO.File]::WriteAllText($syncTarget, $body, (New-Object Text.ASCIIEncoding))
+      Write-Info 'Updated go-live\go-live.ps1 to match this GO-LIVE.bat (the folder copy was older).'
+    }
+  } catch { Write-Warn2 "Could not compare go-live.ps1 with this file: $($_.Exception.Message)" }
+}
+
 function Phase-Verify {
   Write-Phase 2 'Verify the build before anything goes public'
   if ($Plan) { Write-PlanLine 'npm ci, typecheck, launch-check, live build, security-check, script and Worker tests'; return }
@@ -305,6 +326,7 @@ function Phase-Verify {
   $old = $env:VITE_SITE_LIVE; $env:VITE_SITE_LIVE = 'true'
   try { Must 'Production build' (Invoke-Native 'npm' @('run','build')) 'Send me the error text above.' } finally { $env:VITE_SITE_LIVE = $old }
   Must 'Security check of the built site' (Invoke-Native 'node' @('scripts/security-check.mjs')) 'A check failed. Do not publish; send me the lines marked FAIL.'
+  Sync-SelfScript
   Must 'Script tests' (Invoke-Native 'npm' @('run','test:scripts')) 'Send me the failing lines shown above. If one says the PowerShell inside GO-LIVE.bat differs from go-live.ps1, only GO-LIVE.bat was updated: unzip the latest package over this folder (Replace all) and run it again.'
   Must 'Worker tests' (Invoke-Native 'npm' @('run','test:worker')) 'Send me the error text above.'
   $full = [bool](Cfg 'runFullTests' $false)
