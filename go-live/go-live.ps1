@@ -109,10 +109,22 @@ function Ask([string]$prompt, [string]$default = '') {
   if ([string]::IsNullOrWhiteSpace($a)) { return $default }
   return $a.Trim()
 }
+# Reads a line WITHOUT showing it. Used for every yes/no and "press Enter" prompt, because a key pasted
+# there by mistake (it happens) would otherwise be printed on screen and end up in screenshots.
+function Read-Hidden([string]$prompt) {
+  $s = Read-Host $prompt -AsSecureString
+  $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($s)
+  try { $v = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr) }
+  if ($v -and $v.Trim().Length -ge 30 -and $v.Trim() -match '^[A-Za-z0-9_-]+$') {
+    Write-Host '  That looked like a key or token. It was not shown or saved, and it is ignored here.' -ForegroundColor Yellow
+    return ''
+  }
+  return $v
+}
 function Confirm-Step([string]$q, [bool]$default = $true) {
   if ($Yes) { return $default }
   $d = if ($default) { 'Y/n' } else { 'y/N' }
-  $a = Read-Host "  $q ($d)"
+  $a = Read-Hidden "  $q ($d, typing is hidden)"
   if ([string]::IsNullOrWhiteSpace($a)) { return $default }
   return ($a.Trim().ToLower().StartsWith('y'))
 }
@@ -152,7 +164,7 @@ function Ask-Valid([string]$prompt, [string]$default, [string]$rx, [string]$hint
 }
 function Pause-Step([string]$msg) {
   if ($Yes) { return }
-  [void](Read-Host "  $msg  (press Enter to continue)")
+  [void](Read-Hidden "  $msg  (press Enter to continue)")
 }
 function Ask-Secret([string]$prompt, [string]$envName) {
   $fromEnv = [Environment]::GetEnvironmentVariable($envName)
@@ -668,7 +680,7 @@ function Phase-Cloudflare {
       try { Start-Process 'https://dash.cloudflare.com' } catch { }
       while (-not $zone) {
         if ($Yes) { Stop-GoLive "$Domain is not in this Cloudflare account." "Add the site in Cloudflare (Add a domain, Free plan), then run again." }
-        $a = Read-Host '  Press Enter once the site is added (or type Q to stop and resume later)'
+        $a = Read-Hidden '  Press Enter once the site is added (or type Q to stop and resume later)'
         if ($a -and $a.Trim().ToLower().StartsWith('q')) { Stop-GoLive "Waiting for $Domain to be added in Cloudflare." 'Add the site, then run GO-LIVE.bat again.' }
         $zone = Get-ZoneId
         if (-not $zone) {
@@ -691,7 +703,7 @@ function Phase-Cloudflare {
       $zone = Get-ZoneId
       if ($zone.status -eq 'active') { break }
       if ($Yes) { if ($waited -ge $limit) { Stop-GoLive "The zone is still '$($zone.status)'." 'Finish the Namecheap nameserver change, then run again.' }; Start-Sleep -Seconds 30; $waited += 0.5; continue }
-      $a = Read-Host "  Zone status is '$($zone.status)'. Press Enter to check again, or type Q to stop and resume later"
+      $a = Read-Hidden "  Zone status is '$($zone.status)'. Press Enter to check again, or type Q to stop and resume later"
       if ($a -and $a.Trim().ToLower().StartsWith('q')) { Stop-GoLive 'Waiting for the nameserver change.' 'Once Cloudflare shows Active, run GO-LIVE.bat again.' }
     }
   }
@@ -718,7 +730,7 @@ function Phase-Cloudflare {
     Write-Warn2 'Zero Trust is not set up on this Cloudflare account.'
     Write-Info 'Open https://one.dash.cloudflare.com , choose a team name, pick the Free plan (a payment card may be asked for verification; Free is $0).'
     if ($Yes) { break }
-    $a = Read-Host '  Press Enter when done, or type S to skip (the console will say "not set up" until you finish this)'
+    $a = Read-Hidden '  Press Enter when done, or type S to skip (the console will say "not set up" until you finish this)'
     if ($a -and $a.Trim().ToLower().StartsWith('s')) { break }
   }
 

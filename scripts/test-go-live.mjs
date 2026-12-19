@@ -12,6 +12,8 @@ const MARK = "::PS-BEGIN";
 
 check("GO-LIVE.bat is ASCII only", !/[^\x00-\x7F]/.test(bat));
 check("go-live.ps1 is ASCII only", !/[^\x00-\x7F]/.test(ps));
+check("yes/no and pause prompts are hidden (a pasted key is never shown)", ps.split("\n").filter((l) => /Read-Host/.test(l) && !/AsSecureString/.test(l) && !/^\s*#/.test(l)).length === 1, "only Ask may echo");
+check("Read-Hidden ignores key-shaped input", /function Read-Hidden[\s\S]*?Length -ge 30[\s\S]*?return ''/.test(ps));
 // Folder-path guard: cmd shims break on & ^ % ! ( ) and are fragile with spaces. The same pattern is applied here in JS.
 const safeSrc = (ps.match(/^\$SafePath = '(.*)'$/m) || [])[1];
 const safe = safeSrc ? new RegExp(safeSrc) : null;
