@@ -151,7 +151,18 @@ function Invoke-Interactive {
   if ($null -eq $LASTEXITCODE) { return 0 }
   return [int]$LASTEXITCODE
 }
-function Must([string]$what, $r, [string]$fix = '') { if ($r.Code -ne 0) { Stop-GoLive "$what failed (exit code $($r.Code))." $fix } }
+function Must([string]$what, $r, [string]$fix = '') {
+  if ($r.Code -ne 0) {
+    # Long test output scrolls away, so repeat just the failing lines right above the stop message.
+    $bad = @(($r.Out -split "`n") | Where-Object { $_ -match '^\s*(FAIL|\[FAIL\]|Error:|ERROR)' } | Select-Object -First 12)
+    if ($bad.Count -gt 0) {
+      Write-Host ''
+      Write-Host '  The failing lines were:' -ForegroundColor Yellow
+      foreach ($b in $bad) { Write-Host ("    " + $b.Trim()) -ForegroundColor Red }
+    }
+    Stop-GoLive "$what failed (exit code $($r.Code))." $fix
+  }
+}
 
 # ------------------------------------------------------------------ Cloudflare and Resend REST
 function Read-ApiError($err) {
@@ -260,7 +271,7 @@ function Phase-Verify {
   $old = $env:VITE_SITE_LIVE; $env:VITE_SITE_LIVE = 'true'
   try { Must 'Production build' (Invoke-Native 'npm' @('run','build')) 'Send me the error text above.' } finally { $env:VITE_SITE_LIVE = $old }
   Must 'Security check of the built site' (Invoke-Native 'node' @('scripts/security-check.mjs')) 'A check failed. Do not publish; send me the lines marked FAIL.'
-  Must 'Script tests' (Invoke-Native 'npm' @('run','test:scripts')) 'Send me the error text above.'
+  Must 'Script tests' (Invoke-Native 'npm' @('run','test:scripts')) 'Send me the failing lines shown above. If one says the PowerShell inside GO-LIVE.bat differs from go-live.ps1, only GO-LIVE.bat was updated: unzip the latest package over this folder (Replace all) and run it again.'
   Must 'Worker tests' (Invoke-Native 'npm' @('run','test:worker')) 'Send me the error text above.'
   $full = [bool](Cfg 'runFullTests' $false)
   if (-not $Yes -and -not $full) { $full = Confirm-Step 'Also run the full browser test suite? (about 10 minutes, downloads a test browser)' $false }
