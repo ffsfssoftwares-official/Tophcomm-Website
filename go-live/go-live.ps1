@@ -512,6 +512,35 @@ function Test-CfToken([string]$accountId) {
   }
   return [pscustomobject]@{ ok = $false; err = $err }
 }
+function Test-CfPermissions([string]$zoneId, [string]$accountId) {
+  # Read-only probes, one per permission the setup needs, so a missing one is named BEFORE the bootstrap fails halfway.
+  # Advisory: an answer that is not clearly "no permission" is reported as unchecked, never as missing.
+  $checks = @(
+    @{ n = 'Zone > DNS > Edit';                          p = "/zones/$zoneId/dns_records?per_page=1" },
+    @{ n = 'Zone > Zone Settings > Edit';                p = "/zones/$zoneId/settings/ssl" },
+    @{ n = 'Zone > DNSSEC > Edit';                       p = "/zones/$zoneId/dnssec" },
+    @{ n = 'Zone > Email Routing Rules > Edit';          p = "/zones/$zoneId/email/routing/rules?per_page=1" },
+    @{ n = 'Zone > Transform Rules > Edit';              p = "/zones/$zoneId/rulesets/phases/http_response_headers_transform/entrypoint"; ok404 = $true },
+    @{ n = 'Account > Workers KV Storage > Edit';        p = "/accounts/$accountId/storage/kv/namespaces?per_page=1" },
+    @{ n = 'Account > Turnstile > Edit';                 p = "/accounts/$accountId/challenges/widgets?per_page=1" },
+    @{ n = 'Account > Access: Apps and Policies > Edit'; p = "/accounts/$accountId/access/apps?per_page=1" },
+    @{ n = 'Account > Email Routing Addresses > Edit';   p = "/accounts/$accountId/email/routing/addresses?per_page=1" }
+  )
+  $script:CfMissing = @()
+  Write-Info 'Checking what this token is allowed to do:'
+  foreach ($c in $checks) {
+    $state = 'ok'
+    try { [void](Cf 'GET' $c.p) } catch {
+      $m = "$_"
+      if ($c.ok404 -and $m -match '404|not found|could not find') { $state = 'ok' }
+      elseif ($m -match '10000|Authentication|403|Forbidden|not authorized|Unauthorized|permission') { $state = 'missing' }
+      else { $state = 'unchecked' }
+    }
+    if ($state -eq 'ok') { Write-Host ("     ok         " + $c.n) -ForegroundColor Green }
+    elseif ($state -eq 'missing') { Write-Host ("     MISSING    " + $c.n) -ForegroundColor Red; $script:CfMissing += $c.n }
+    else { Write-Host ("     unchecked  " + $c.n) -ForegroundColor Yellow }
+  }
+}
 function Phase-Cloudflare {
   Write-Phase 5 'Cloudflare: zone, DNS, email routing, KV, Turnstile, Access'
   if ($Plan) { Write-PlanLine 'check token, find or create the zone, wait for Active, run cloudflare-bootstrap (plan, then apply with --write-wrangler)'; return }
@@ -599,6 +628,14 @@ function Phase-Cloudflare {
     }
   }
   Write-Ok "Zone $Domain is active"
+
+  Test-CfPermissions $zone.id $accountId
+  if ($script:CfMissing.Count -gt 0) {
+    Write-Bad "This token is missing $($script:CfMissing.Count) permission(s) (listed above)."
+    Write-Info 'Fix: Cloudflare > My Profile > API Tokens > your token > Edit > add the missing rows, set Zone Resources to All zones, then Continue to summary > Update (or Roll to get the new value) and paste it again.'
+    if ($Yes) { Stop-GoLive 'The Cloudflare token is missing permissions.' 'Add them to the token (runbook step C3), then run again.' }
+    if (-not (Confirm-Step 'Continue anyway? (the Cloudflare step will probably fail)' $false)) { $script:CfToken = ''; Stop-GoLive 'The Cloudflare token is missing permissions.' 'Add the MISSING rows to the token, then run GO-LIVE.bat again and paste the token.' }
+  }
 
   # Zero Trust (Access protects the console)
   while ($true) {
