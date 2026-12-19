@@ -552,7 +552,19 @@ function Phase-Cloudflare {
   $tries = 0
   while ($true) {
     if (-not $script:CfToken) {
-      Write-Info 'Create an API token (runbook step C3), then paste it here. It is held in memory only.'
+      if (-not $Yes -and $tries -eq 0 -and -not [Environment]::GetEnvironmentVariable('GOLIVE_CF_TOKEN')) {
+        Write-Host ''
+        Write-Host '  You need a Cloudflare API TOKEN. It is a long value (40+ characters) that Cloudflare shows ONCE after you create it.' -ForegroundColor Yellow
+        Write-Host '  Opening the token page in your browser now. Then:' -ForegroundColor Yellow
+        Write-Host '    1. Create Token > Create Custom Token. Name: tophcomm go-live' -ForegroundColor White
+        Write-Host '    2. Permissions, add one row each (Scope > Item > Access):' -ForegroundColor White
+        foreach ($row in @('Zone > Zone > Read','Zone > Zone Settings > Edit','Zone > DNS > Edit','Zone > DNSSEC > Edit','Zone > Email Routing Rules > Edit','Zone > Transform Rules > Edit','Account > Workers KV Storage > Edit','Account > Turnstile > Edit','Account > Access: Apps and Policies > Edit','Account > Access: Organizations, Identity Providers, and Groups > Read','Account > Email Routing Addresses > Edit')) { Write-Host "         $row" -ForegroundColor Gray }
+        Write-Host '    3. Account Resources: Include > your account.  Zone Resources: Include > Specific zone > tophcomm.systems' -ForegroundColor White
+        Write-Host '    4. Continue to summary > Create Token > COPY the long value shown, then paste it below.' -ForegroundColor White
+        try { Start-Process 'https://dash.cloudflare.com/profile/api-tokens' } catch { Write-Info 'Open https://dash.cloudflare.com/profile/api-tokens yourself.' }
+      } else {
+        Write-Info 'Paste the API token (runbook step C3). It is held in memory only.'
+      }
       $script:CfToken = Ask-Secret 'Cloudflare API token' 'GOLIVE_CF_TOKEN'
     }
     if (-not $script:CfToken) { Stop-GoLive 'A Cloudflare API token is needed.' 'See runbook step C3 for the exact permissions, then run again.' }

@@ -68,6 +68,7 @@ check("an existing repository is never overwritten without a backup branch and a
 check("a private existing repository is only made public after a yes", /Make \$full public now\?/.test(ps) && /--accept-visibility-change-consequences/.test(ps));
 check("the Cloudflare token is tidied, length-checked, verified both ways and asked again up to three times", /function Test-CfToken/.test(ps) && /\/user\/tokens\/verify/.test(ps) && /accounts\/\$accountId\/tokens\/verify/.test(ps) && /\$tries -ge 3/.test(ps) && /\$len -lt 30/.test(ps));
 check("the token itself is never printed (only its length)", !/Write-(Host|Info|Bad|Ok|Warn2)[^\n]*\$(script:CfToken|tok)\b(?!\.Length)/.test(ps.replace(/\$len/g, "")));
+check("the token prompt lists all 11 permissions and opens the token page", ["Zone Settings > Edit","DNSSEC > Edit","Email Routing Rules > Edit","Transform Rules > Edit","Workers KV Storage > Edit","Turnstile > Edit","Access: Apps and Policies > Edit","Email Routing Addresses > Edit"].every((x) => ps.includes(x)) && /Start-Process 'https:\/\/dash\.cloudflare\.com\/profile\/api-tokens'/.test(ps));
 check("secrets are read with a hidden prompt", /Read-Host[^\n]*-AsSecureString/.test(ps));
 const writes = ps.split("\n").filter((l) => /(Set-Content|Out-File|Add-Content|>\s*\$|\.WriteAll)/.test(l));
 check("only non-secret state, git-ignore and the log are ever written to disk", writes.every((l) => /StateFile|\$gi\b|\$syncTarget|Set-State|ConvertTo-Json -Depth 6/.test(l)), writes.join(" || ").slice(0, 200));
