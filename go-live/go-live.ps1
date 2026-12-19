@@ -298,6 +298,11 @@ function Phase-Verify {
   $full = [bool](Cfg 'runFullTests' $false)
   if (-not $Yes -and -not $full) { $full = Confirm-Step 'Also run the full browser test suite? (about 10 minutes, downloads a test browser)' $false }
   if ($full) {
+    # The browser tests check a NOT-live build (noindex, design lab on). The build above is the live one, so rebuild that way first.
+    # This local dist is only for testing: GitHub Actions makes the real build later.
+    $liveVar = $env:VITE_SITE_LIVE
+    Remove-Item Env:VITE_SITE_LIVE -ErrorAction SilentlyContinue
+    try { Must 'Test build (not-live)' (Invoke-Native 'npm' @('run','build')) 'Send me the error text above.' } finally { if ($liveVar) { $env:VITE_SITE_LIVE = $liveVar } }
     [void](Invoke-Native 'npx' @('playwright','install','chromium'))
     Must 'Browser test suite' (Invoke-Native 'npm' @('run','test:e2e')) 'A browser test failed. Send me the lines marked FAIL.'
   }

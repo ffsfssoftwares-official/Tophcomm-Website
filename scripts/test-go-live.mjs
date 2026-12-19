@@ -48,6 +48,7 @@ check("script has no ternary operator, null-coalescing or && (not valid in Windo
 // secrets
 check("no secret-shaped strings in the source", !/(re_[A-Za-z0-9]{20,}|sk_live_|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN)/.test(ps));
 check("the batch file refreshes a stale go-live.ps1 before the script tests (only that one file)", /Sync-SelfScript\n\s*Must 'Script tests'/.test(ps) && /\$syncTarget = Join-Path \$Root 'go-live\\go-live\.ps1'/.test(ps));
+check("browser tests run against a not-live build (the live build is only for the build and security checks)", /Test build \(not-live\)[\s\S]*?playwright[\s\S]*?test:e2e/.test(ps) && ps.indexOf("Test build (not-live)") > ps.indexOf("Production build"));
 check("secrets are read with a hidden prompt", /Read-Host[^\n]*-AsSecureString/.test(ps));
 const writes = ps.split("\n").filter((l) => /(Set-Content|Out-File|Add-Content|>\s*\$|\.WriteAll)/.test(l));
 check("only non-secret state, git-ignore and the log are ever written to disk", writes.every((l) => /StateFile|\$gi\b|\$syncTarget|Set-State|ConvertTo-Json -Depth 6/.test(l)), writes.join(" || ").slice(0, 200));
