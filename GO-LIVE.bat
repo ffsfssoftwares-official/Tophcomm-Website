@@ -537,18 +537,44 @@ function Set-GhVariables([string]$full) {
   Write-Ok ("GitHub variables set: " + ($vars.Keys -join ', '))
 }
 
+function Test-CfToken([string]$accountId) {
+  # a token made under My Profile verifies at /user/tokens/verify; one made under Manage Account verifies per account
+  $err = ''
+  foreach ($path in @('/user/tokens/verify', "/accounts/$accountId/tokens/verify")) {
+    try { $r = Cf 'GET' $path; if ($r -and $r.status -eq 'active') { return [pscustomobject]@{ ok = $true; err = '' } } } catch { $err = "$_" }
+  }
+  return [pscustomobject]@{ ok = $false; err = $err }
+}
 function Phase-Cloudflare {
   Write-Phase 5 'Cloudflare: zone, DNS, email routing, KV, Turnstile, Access'
   if ($Plan) { Write-PlanLine 'check token, find or create the zone, wait for Active, run cloudflare-bootstrap (plan, then apply with --write-wrangler)'; return }
   $accountId = Get-State 'accountId'
-  if (-not $script:CfToken) {
-    Write-Info 'Create an API token (runbook step C3), then paste it here. It is held in memory only.'
-    $script:CfToken = Ask-Secret 'Cloudflare API token' 'GOLIVE_CF_TOKEN'
+  $tries = 0
+  while ($true) {
+    if (-not $script:CfToken) {
+      Write-Info 'Create an API token (runbook step C3), then paste it here. It is held in memory only.'
+      $script:CfToken = Ask-Secret 'Cloudflare API token' 'GOLIVE_CF_TOKEN'
+    }
+    if (-not $script:CfToken) { Stop-GoLive 'A Cloudflare API token is needed.' 'See runbook step C3 for the exact permissions, then run again.' }
+    # tidy what a paste can bring along: spaces, line breaks, quotes, a leading "Bearer "
+    $tok = ("$($script:CfToken)").Trim().Trim('"').Trim([char]39) -replace '^Bearer\s+', '' -replace '\s', ''
+    $script:CfToken = $tok
+    $len = $tok.Length
+    $problem = ''
+    if ($len -lt 30 -or $tok -notmatch '^[A-Za-z0-9_-]+$') {
+      $problem = "What was pasted is $len characters. A Cloudflare API token is 40 or more characters of letters, digits, - and _. It is shown once, right after you press Create Token."
+    } else {
+      $t = Test-CfToken $accountId
+      if ($t.ok) { break }
+      $problem = "Cloudflare did not accept that token ($len characters). Cloudflare said: $($t.err)"
+    }
+    Write-Bad $problem
+    Write-Info 'Common mix-ups: the Account ID (32 characters), the Zone ID, or the token name. Only the token itself works.'
+    $script:CfToken = ''
+    $tries++
+    if ($Yes -or $tries -ge 3) { Stop-GoLive 'Cloudflare did not accept the API token.' 'Create a new token with the permissions in runbook step C3, copy it straight after Create Token, and run again.' }
+    Write-Info "Try again ($tries of 3 used)."
   }
-  if (-not $script:CfToken) { Stop-GoLive 'A Cloudflare API token is needed.' 'See runbook step C3 for the exact permissions, then run again.' }
-  $v = Cf 'GET' '/user/tokens/verify' -AllowFail
-  if (-not $v) { $v = Cf 'GET' "/accounts/$accountId/tokens/verify" -AllowFail }
-  if (-not $v -or $v.status -ne 'active') { Stop-GoLive 'Cloudflare did not accept that API token.' 'Create a new token with the permissions in runbook step C3 and run again.' }
   Write-Ok 'Cloudflare token accepted'
 
   $zone = Get-ZoneId

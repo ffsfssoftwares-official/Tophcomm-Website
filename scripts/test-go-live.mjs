@@ -66,6 +66,8 @@ if ([rOwner, rRepo, rAcct, rCal, rGa4].every(Boolean)) {
 check("inputs use Ask-Valid, repair shifted saved answers and parse links", /function Ask-Valid/.test(ps) && /function Parse-GitHubRef/.test(ps) && /\$calDef -match \$RxAcct/.test(ps));
 check("an existing repository is never overwritten without a backup branch and a yes", /backup-before-go-live/.test(ps) && /--force-with-lease/.test(ps) && /Keep the old content on a backup branch/.test(ps));
 check("a private existing repository is only made public after a yes", /Make \$full public now\?/.test(ps) && /--accept-visibility-change-consequences/.test(ps));
+check("the Cloudflare token is tidied, length-checked, verified both ways and asked again up to three times", /function Test-CfToken/.test(ps) && /\/user\/tokens\/verify/.test(ps) && /accounts\/\$accountId\/tokens\/verify/.test(ps) && /\$tries -ge 3/.test(ps) && /\$len -lt 30/.test(ps));
+check("the token itself is never printed (only its length)", !/Write-(Host|Info|Bad|Ok|Warn2)[^\n]*\$(script:CfToken|tok)\b(?!\.Length)/.test(ps.replace(/\$len/g, "")));
 check("secrets are read with a hidden prompt", /Read-Host[^\n]*-AsSecureString/.test(ps));
 const writes = ps.split("\n").filter((l) => /(Set-Content|Out-File|Add-Content|>\s*\$|\.WriteAll)/.test(l));
 check("only non-secret state, git-ignore and the log are ever written to disk", writes.every((l) => /StateFile|\$gi\b|\$syncTarget|Set-State|ConvertTo-Json -Depth 6/.test(l)), writes.join(" || ").slice(0, 200));
