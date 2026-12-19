@@ -271,7 +271,8 @@ function Resend {
 }
 function Get-ZoneId {
   $accountId = Get-State 'accountId'
-  $z = @(Cf 'GET' "/zones?name=$Domain&account.id=$accountId")
+  $script:ZoneErr = ''
+  try { $z = @(Cf 'GET' "/zones?name=$Domain&account.id=$accountId") } catch { $script:ZoneErr = "$_"; return $null }
   if ($z.Count -gt 0) { return $z[0] }
   return $null
 }
@@ -593,8 +594,27 @@ function Phase-Cloudflare {
   if (-not $zone) {
     Write-Info "The site $Domain is not in this Cloudflare account yet. Trying to add it."
     $zone = Cf 'POST' '/zones' @{ name = $Domain; account = @{ id = $accountId }; type = 'full' } -AllowFail
-    if (-not $zone) { Stop-GoLive "Could not add $Domain automatically." "In Cloudflare click 'Add a site', enter $Domain, choose the Free plan, then run again." }
-    Write-Ok "Added $Domain to Cloudflare"
+    if ($zone) { Write-Ok "Added $Domain to Cloudflare" }
+    if (-not $zone) {
+      Write-Host ''
+      Write-Host "  MANUAL STEP (Cloudflare, about 1 minute): add the site yourself." -ForegroundColor Yellow
+      Write-Host '    1. Open https://dash.cloudflare.com  >  Add a domain (or Onboard a domain)' -ForegroundColor White
+      Write-Host "    2. Enter $Domain  >  Continue  >  choose the FREE plan  >  Continue" -ForegroundColor White
+      Write-Host '    3. Cloudflare shows two nameservers. This window will show them again in the next step.' -ForegroundColor White
+      Write-Host '    4. Come back here and press Enter.' -ForegroundColor White
+      try { Start-Process 'https://dash.cloudflare.com' } catch { }
+      while (-not $zone) {
+        if ($Yes) { Stop-GoLive "$Domain is not in this Cloudflare account." "Add the site in Cloudflare (Add a domain, Free plan), then run again." }
+        $a = Read-Host '  Press Enter once the site is added (or type Q to stop and resume later)'
+        if ($a -and $a.Trim().ToLower().StartsWith('q')) { Stop-GoLive "Waiting for $Domain to be added in Cloudflare." 'Add the site, then run GO-LIVE.bat again.' }
+        $zone = Get-ZoneId
+        if (-not $zone) {
+          Write-Bad "This token still cannot see $Domain in account $accountId."
+          if ($script:ZoneErr) { Write-Info "Cloudflare said: $($script:ZoneErr)" }
+          Write-Info 'Check that the site was added to THIS account, and that the token Zone Resources are "All zones" (or include this zone). If the token was limited to another zone, create a new one.'
+        }
+      }
+    }
   }
   Set-State 'zoneId' $zone.id
   if ($zone.status -ne 'active') {
