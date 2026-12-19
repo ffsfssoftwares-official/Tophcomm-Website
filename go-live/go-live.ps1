@@ -508,7 +508,7 @@ function Test-CfToken([string]$accountId) {
   # a token made under My Profile verifies at /user/tokens/verify; one made under Manage Account verifies per account
   $err = ''
   foreach ($path in @('/user/tokens/verify', "/accounts/$accountId/tokens/verify")) {
-    try { $r = Cf 'GET' $path; if ($r -and $r.status -eq 'active') { return [pscustomobject]@{ ok = $true; err = '' } } } catch { $err = "$_" }
+    try { $r = Cf 'GET' $path; if ($r -and $r.status -eq 'active') { $script:CfTokenId = "$($r.id)"; return [pscustomobject]@{ ok = $true; err = '' } } } catch { $err = "$_" }
   }
   return [pscustomobject]@{ ok = $false; err = $err }
 }
@@ -541,6 +541,66 @@ function Test-CfPermissions([string]$zoneId, [string]$accountId) {
     else { Write-Host ("     unchecked  " + $c.n) -ForegroundColor Yellow }
   }
 }
+function New-CfWorkToken([string]$accountId) {
+  # EASY WAY: the person pastes a helper token that can only create tokens (template "Create Additional Tokens").
+  # This builds the exact working token from Cloudflare's own permission list, so no row can be picked wrongly.
+  Write-Info 'This token cannot do everything yet. Checking whether it can create the exact token needed...'
+  $groups = @()
+  try { $groups = @(Cf 'GET' '/user/tokens/permission_groups') } catch { Write-Info 'It cannot create tokens, so the missing permissions have to be added by hand.'; return $false }
+  if ($groups.Count -eq 0) { return $false }
+  $need = @(
+    @{ n = 'Zone Read';                       scope = 'zone';    rx = '^Zone Read$' },
+    @{ n = 'Zone Settings Edit';              scope = 'zone';    rx = '^Zone Settings (Write|Edit)$' },
+    @{ n = 'DNS Edit';                        scope = 'zone';    rx = '^DNS (Write|Edit)$' },
+    @{ n = 'DNSSEC Edit';                     scope = 'zone';    rx = '^DNSSEC (Write|Edit)$' },
+    @{ n = 'Email Routing Rules Edit';        scope = 'zone';    rx = '^Email Routing Rules (Write|Edit)$' },
+    @{ n = 'Transform Rules Edit';            scope = 'zone';    rx = '^(Zone )?Transform Rules (Write|Edit)$' },
+    @{ n = 'Workers KV Storage Edit';         scope = 'account'; rx = '^Workers KV Storage (Write|Edit)$' },
+    @{ n = 'Turnstile Edit';                  scope = 'account'; rx = '^(Account )?Turnstile( Sites)? (Write|Edit)$' },
+    @{ n = 'Access: Apps and Policies Edit'; scope = 'account'; rx = '^Access: Apps and Policies (Write|Edit)$' },
+    @{ n = 'Access: Organizations Read';      scope = 'account'; rx = '^Access: Organizations, Identity Providers, and Groups Read$' },
+    @{ n = 'Email Routing Addresses Edit';    scope = 'account'; rx = '^Email Routing Addresses? (Write|Edit)$' }
+  )
+  $zoneIds = @(); $acctIds = @(); $lost = @()
+  foreach ($x in $need) {
+    $hit = $null
+    foreach ($g in $groups) {
+      if ($g.name -notmatch $x.rx) { continue }
+      $isZone = ((@($g.scopes) -join ' ') -match 'account\.zone')
+      if ($x.scope -eq 'zone' -and $isZone) { $hit = $g; break }
+      if ($x.scope -eq 'account' -and -not $isZone) { $hit = $g; break }
+    }
+    if ($hit) {
+      if ($x.scope -eq 'zone') { $zoneIds += $hit.id } else { $acctIds += $hit.id }
+      Write-Host ("     found      " + $hit.name) -ForegroundColor Green
+    } else { $lost += $x.n; Write-Host ("     NOT FOUND  " + $x.n) -ForegroundColor Red }
+  }
+  if ($lost.Count -gt 0) { Write-Warn2 'Cloudflare names some permissions differently than expected, so they cannot be matched automatically.'; return $false }
+  $policies = @(
+    @{ effect = 'allow'; resources = @{ 'com.cloudflare.api.account.zone.*' = '*' }; permission_groups = @($zoneIds | ForEach-Object { @{ id = $_ } }) },
+    @{ effect = 'allow'; resources = @{ "com.cloudflare.api.account.$accountId" = '*' }; permission_groups = @($acctIds | ForEach-Object { @{ id = $_ } }) }
+  )
+  $exp = (Get-Date).ToUniversalTime().AddDays(14).ToString('yyyy-MM-ddTHH:mm:ssZ')
+  $new = $null
+  try { $new = Cf 'POST' '/user/tokens' @{ name = 'tophcomm go-live (auto, expires in 14 days)'; policies = $policies; expires_on = $exp } } catch { Write-Bad "Cloudflare refused to create the token: $_"; return $false }
+  if (-not $new -or -not $new.value) { Write-Bad 'Cloudflare did not return a token.'; return $false }
+  $helper = $script:CfToken; $helperId = $script:CfTokenId
+  $script:CfToken = "$($new.value)"
+  Write-Ok 'Created the working token: only the permissions this setup needs, expires in 14 days. It is held in memory only.'
+  Start-Sleep -Seconds 6
+  $t = Test-CfToken $accountId
+  if (-not $t.ok) { Write-Warn2 'The new token was not accepted yet. Waiting a few seconds.'; Start-Sleep -Seconds 10 }
+  if ($helperId -and -not $Yes) {
+    if (Confirm-Step 'Delete the helper token you pasted? It is no longer needed (recommended)' $true) {
+      $keep = $script:CfToken; $script:CfToken = $helper
+      $d = Cf 'DELETE' "/user/tokens/$helperId" -AllowFail
+      $script:CfToken = $keep
+      if ($null -ne $d) { Write-Ok 'Helper token deleted' } else { Write-Info 'Could not delete it from here. Delete it in Cloudflare: My Profile > API Tokens.' }
+    }
+  }
+  $helper = $null
+  return $true
+}
 function Phase-Cloudflare {
   Write-Phase 5 'Cloudflare: zone, DNS, email routing, KV, Turnstile, Access'
   if ($Plan) { Write-PlanLine 'check token, find or create the zone, wait for Active, run cloudflare-bootstrap (plan, then apply with --write-wrangler)'; return }
@@ -550,13 +610,17 @@ function Phase-Cloudflare {
     if (-not $script:CfToken) {
       if (-not $Yes -and $tries -eq 0 -and -not [Environment]::GetEnvironmentVariable('GOLIVE_CF_TOKEN')) {
         Write-Host ''
-        Write-Host '  You need a Cloudflare API TOKEN. It is a long value (40+ characters) that Cloudflare shows ONCE after you create it.' -ForegroundColor Yellow
-        Write-Host '  Opening the token page in your browser now. Then:' -ForegroundColor Yellow
-        Write-Host '    1. Create Token > Create Custom Token. Name: tophcomm go-live' -ForegroundColor White
-        Write-Host '    2. Permissions, add one row each (Scope > Item > Access):' -ForegroundColor White
+        Write-Host '  You need a Cloudflare API TOKEN: a long value (40+ characters) that Cloudflare shows ONCE after you create it.' -ForegroundColor Yellow
+        Write-Host '  Opening the token page in your browser now.' -ForegroundColor Yellow
+        Write-Host ''
+        Write-Host '  EASY WAY (recommended, one click, no permission rows to pick):' -ForegroundColor Cyan
+        Write-Host '    1. Find the template "Create Additional Tokens" and click Use template.' -ForegroundColor White
+        Write-Host '    2. Continue to summary > Create Token > COPY the long value shown, then paste it below.' -ForegroundColor White
+        Write-Host '    This window then builds the exact token it needs, with only the right permissions and an expiry of 14 days.' -ForegroundColor White
+        Write-Host ''
+        Write-Host '  MANUAL WAY (only if you cannot find that template): Create Custom Token, name tophcomm go-live, then add one row each (Scope > Item > Access):' -ForegroundColor Gray
         foreach ($row in @('Zone > Zone > Read','Zone > Zone Settings > Edit','Zone > DNS > Edit','Zone > DNSSEC > Edit','Zone > Email Routing Rules > Edit','Zone > Transform Rules > Edit','Account > Workers KV Storage > Edit','Account > Turnstile > Edit','Account > Access: Apps and Policies > Edit','Account > Access: Organizations, Identity Providers, and Groups > Read','Account > Email Routing Addresses > Edit')) { Write-Host "         $row" -ForegroundColor Gray }
-        Write-Host '    3. Account Resources: Include > your account.  Zone Resources: Include > Specific zone > tophcomm.systems' -ForegroundColor White
-        Write-Host '    4. Continue to summary > Create Token > COPY the long value shown, then paste it below.' -ForegroundColor White
+        Write-Host '    Account Resources: Include > your account.  Zone Resources: Include > tophcomm.systems (or All zones).' -ForegroundColor Gray
         try { Start-Process 'https://dash.cloudflare.com/profile/api-tokens' } catch { Write-Info 'Open https://dash.cloudflare.com/profile/api-tokens yourself.' }
       } else {
         Write-Info 'Paste the API token (runbook step C3). It is held in memory only.'
@@ -586,6 +650,10 @@ function Phase-Cloudflare {
   Write-Ok 'Cloudflare token accepted'
 
   $zone = Get-ZoneId
+  if (-not $zone -and $script:ZoneErr) {
+    # a helper token (or any token without zone access) cannot see zones, so try the easy path before anything else
+    if (New-CfWorkToken $accountId) { $zone = Get-ZoneId }
+  }
   if (-not $zone) {
     Write-Info "The site $Domain is not in this Cloudflare account yet. Trying to add it."
     $zone = Cf 'POST' '/zones' @{ name = $Domain; account = @{ id = $accountId }; type = 'full' } -AllowFail
@@ -630,6 +698,12 @@ function Phase-Cloudflare {
   Write-Ok "Zone $Domain is active"
 
   Test-CfPermissions $zone.id $accountId
+  if ($script:CfMissing.Count -gt 0) {
+    if (New-CfWorkToken $accountId) {
+      Test-CfPermissions $zone.id $accountId
+      if ($script:CfMissing.Count -gt 0) { Start-Sleep -Seconds 10; Test-CfPermissions $zone.id $accountId }
+    }
+  }
   if ($script:CfMissing.Count -gt 0) {
     Write-Bad "This token is missing $($script:CfMissing.Count) permission(s) (listed above)."
     Write-Info 'Fix: Cloudflare > My Profile > API Tokens > your token > Edit > add the missing rows, set Zone Resources to All zones, then Continue to summary > Update (or Roll to get the new value) and paste it again.'
