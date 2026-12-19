@@ -57,6 +57,14 @@ if ($Root -notmatch $SafePath) {
   Write-Host '  Nothing was changed. Your settings file and progress are copied with the folder.' -ForegroundColor Yellow
   exit 2
 }
+# Patterns for the public values typed into the window. A wrong answer is refused and asked again (a real run once got
+# a GitHub link at the owner question, and every later answer shifted by one).
+$RxOwner = '^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$'
+$RxRepo  = '^[A-Za-z0-9._-]{1,100}$'
+$RxAcct  = '^[0-9a-f]{32}$'
+$RxCal   = '^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)?$'
+$RxGa4   = '^G-[A-Za-z0-9]{4,20}$'
+$RxCfTok = '^[A-Za-z0-9]{16,64}$'
 Set-Location -LiteralPath $Root
 
 # ------------------------------------------------------------------ output helpers
@@ -107,6 +115,40 @@ function Confirm-Step([string]$q, [bool]$default = $true) {
   $a = Read-Host "  $q ($d)"
   if ([string]::IsNullOrWhiteSpace($a)) { return $default }
   return ($a.Trim().ToLower().StartsWith('y'))
+}
+
+function Parse-GitHubRef([string]$v) {
+  # Accepts "owner", "owner/repo" or a github.com link (with or without .git) and returns Owner and Repo, or $null.
+  $x = "$v".Trim()
+  if (-not $x) { return $null }
+  $x = $x -replace '^https?://(www\.)?github\.com/', ''
+  $x = $x -replace '^github\.com/', ''
+  $x = $x.TrimEnd('/')
+  $x = $x -replace '\.git$', ''
+  $parts = @($x -split '/')
+  if ($parts.Count -lt 1 -or $parts.Count -gt 2) { return $null }
+  if ($parts[0] -notmatch $RxOwner) { return $null }
+  $r = ''
+  if ($parts.Count -eq 2) {
+    if ($parts[1] -notmatch $RxRepo) { return $null }
+    $r = $parts[1]
+  }
+  return [pscustomobject]@{ Owner = $parts[0]; Repo = $r }
+}
+function Ask-Valid([string]$prompt, [string]$default, [string]$rx, [string]$hint, [switch]$Optional, [string]$Strip = '') {
+  $opt = ($Optional -or $Plan)
+  $d = $default
+  if ($d -and ($d -notmatch $rx)) { $d = '' }
+  while ($true) {
+    $a = Ask $prompt $d
+    if ($Strip) { $a = $a -replace $Strip, '' }
+    if (-not $a -and $opt) { return '' }
+    if ($a -and ($a -match $rx)) { return $a }
+    if ($Yes) { Stop-GoLive "The value for '$prompt' is not valid." $hint }
+    Write-Bad "That does not look right. $hint"
+    if ($a -match $RxAcct -and $rx -ne $RxAcct) { Write-Info 'That is a 32-character Cloudflare Account ID. It belongs at the Account ID question.' }
+    $d = ''
+  }
 }
 function Pause-Step([string]$msg) {
   if ($Yes) { return }
@@ -312,18 +354,36 @@ function Phase-Verify {
 
 function Phase-Inputs {
   Write-Phase 3 'Inputs (public values only; secrets are asked later, when needed)'
-  $owner = Ask 'GitHub owner (user or organisation)' (Get-State 'owner' (Cfg 'owner' 'ffsfssoftwares-official'))
-  $repo  = Ask 'Repository name' (Get-State 'repo' (Cfg 'repo' 'tophcomm-systems'))
-  $acct  = Ask 'Cloudflare Account ID (dash.cloudflare.com > any site > right column)' (Get-State 'accountId' (Cfg 'cloudflareAccountId' ''))
-  if (-not $acct -and -not $Plan) {
-    Write-Info 'You can find it after creating the Cloudflare account. Open dash.cloudflare.com, click your site (or Account home > the three dots > Copy account ID).'
-    $acct = Ask 'Cloudflare Account ID' ''
+  Write-Info 'One value per question. Press Enter to accept the value shown in [brackets].'
+  $ownerDef = [string](Get-State 'owner' (Cfg 'owner' 'ffsfssoftwares-official'))
+  $repoDef  = [string](Get-State 'repo' (Cfg 'repo' 'tophcomm-systems'))
+  $acctDef  = [string](Get-State 'accountId' (Cfg 'cloudflareAccountId' ''))
+  $calDef   = [string](Get-State 'calLink' (Cfg 'calLink' ''))
+  # repair an earlier shifted answer: a saved link becomes owner + repo, and a saved 32-character id moves to the Account ID question
+  $saved = Parse-GitHubRef $ownerDef
+  if ($saved) { $ownerDef = $saved.Owner; if ($saved.Repo) { $repoDef = $saved.Repo } } else { $ownerDef = '' }
+  if ($acctDef -notmatch $RxAcct -and $calDef -match $RxAcct) { $acctDef = $calDef; $calDef = '' }
+
+  $ref = $null
+  while (-not $ref) {
+    $raw = Ask 'GitHub owner: the account or organisation name, like ffsfssoftwares-official' $ownerDef
+    $ref = Parse-GitHubRef $raw
+    if (-not $ref) {
+      if ($Yes) { Stop-GoLive "The GitHub owner '$raw' is not valid." 'Fix the owner in go-live.config.json (just the name), then run again.' }
+      Write-Bad "'$raw' is not a GitHub account name. Type only the name: letters, numbers and hyphens (a github.com link is also accepted)."
+      $ownerDef = ''
+    }
   }
+  $owner = $ref.Owner
+  if ($ref.Repo) { $repoDef = $ref.Repo; Write-Info "Using repository '$($ref.Repo)' from that link." }
+  $repo = Ask-Valid 'Repository name (only the name, not the link)' $repoDef $RxRepo 'Letters, numbers, dots, hyphens and underscores only.'
+  $acct = Ask-Valid 'Cloudflare Account ID (32 characters; dash.cloudflare.com > Account home > the three dots > Copy account ID)' $acctDef $RxAcct 'It is exactly 32 letters and digits, for example 0123456789abcdef0123456789abcdef.'
   if (-not $Plan -and -not $acct) { Stop-GoLive 'The Cloudflare Account ID is needed.' 'Create the Cloudflare account first (see the runbook, step C1), then run again.' }
+  $cal = Ask-Valid 'Cal.com link, like username/event (Enter to skip)' $calDef $RxCal 'Use username/event-name, for example fritz/discovery-call. Leave it empty to skip.' -Optional -Strip '^(https?://)?(www\.)?cal\.com/'
+  $ga4 = Ask-Valid 'Google Analytics 4 id, like G-XXXXXXX (Enter to skip)' ([string](Get-State 'ga4Id' (Cfg 'ga4Id' ''))) $RxGa4 'It starts with G- followed by letters and digits. Leave it empty to skip.' -Optional
+  $cft = Ask-Valid 'Cloudflare Web Analytics token (Enter to skip)' ([string](Get-State 'cfAnalytics' (Cfg 'cfAnalyticsToken' ''))) $RxCfTok 'Letters and digits only (16 to 64). Leave it empty to skip.' -Optional
   Set-State 'owner' $owner; Set-State 'repo' $repo; Set-State 'accountId' $acct
-  Set-State 'calLink' (Ask 'Cal.com link, like username/event (Enter to skip)' (Get-State 'calLink' (Cfg 'calLink' '')))
-  Set-State 'ga4Id' (Ask 'Google Analytics 4 id, like G-XXXXXXX (Enter to skip)' (Get-State 'ga4Id' (Cfg 'ga4Id' '')))
-  Set-State 'cfAnalytics' (Ask 'Cloudflare Web Analytics token (Enter to skip)' (Get-State 'cfAnalytics' (Cfg 'cfAnalyticsToken' '')))
+  Set-State 'calLink' $cal; Set-State 'ga4Id' $ga4; Set-State 'cfAnalytics' $cft
   Write-Ok "Repository: $owner/$repo   Domain: $Domain"
   Mark-Done 'inputs'
 }
@@ -377,7 +437,17 @@ function Phase-GitHub {
     Write-Info "Creating the public repository $full (free GitHub Pages needs a public repo; secrets are never in it)."
     $r = Invoke-Native 'gh' @('repo','create',$full,'--public','--description','Tophcomm Systems and FS Softwares website')
     Must 'Repository creation' $r "Sign in as an owner of '$owner' (organisation owners only), approve any SAML/SSO prompt in the browser, then run again."
-  } else { Write-Ok "Repository $full already exists" }
+  } else {
+    Write-Ok "Repository $full already exists"
+    # free GitHub Pages needs a public repository
+    $vis = (Invoke-Native 'gh' @('repo','view',$full,'--json','visibility','--jq','.visibility') -Quiet).Out.Trim()
+    if ($vis -eq 'PRIVATE') {
+      Write-Warn2 "Repository $full is private. Free GitHub Pages needs it public (nothing secret is ever in it)."
+      if ($Yes) { Stop-GoLive "Repository $full is private." 'Make it public (Settings > General > Danger zone > Change visibility), then run again.' }
+      if (-not (Confirm-Step "Make $full public now?" $false)) { Stop-GoLive 'The repository stays private, so free Pages cannot publish it.' 'Make it public, or choose another repository name (GO-LIVE.bat -From inputs).' }
+      Must 'Making the repository public' (Invoke-Native 'gh' @('repo','edit',$full,'--visibility','public','--accept-visibility-change-consequences')) 'Change it by hand: repository Settings > General > Danger zone > Change visibility.'
+    }
+  }
   $url = "https://github.com/$full.git"
   $remote = (Invoke-Native 'git' @('remote','get-url','origin') -Quiet)
   if ($remote.Code -ne 0) { [void](Invoke-Native 'git' @('remote','add','origin',$url) -Quiet) }
@@ -385,7 +455,24 @@ function Phase-GitHub {
 
   # variables first, so the first build already has them
   Set-GhVariables $full
-  Must 'git push' (Invoke-Native 'git' @('push','-u','origin','main')) 'If it says the workflow scope is missing run: gh auth refresh -s workflow'
+  # an existing repository may already hold a different main branch: never overwrite it silently
+  $pushArgs = @('push','-u','origin','main')
+  $rm = Invoke-Native 'git' @('ls-remote','--heads','origin','main') -Quiet
+  if ($rm.Code -eq 0 -and $rm.Out.Trim()) {
+    [void](Invoke-Native 'git' @('fetch','origin','main') -Quiet)
+    $anc = Invoke-Native 'git' @('merge-base','--is-ancestor','origin/main','HEAD') -Quiet
+    if ($anc.Code -ne 0) {
+      Write-Warn2 "Repository $full already has a main branch with different content."
+      if ($Yes) { Stop-GoLive "Repository $full already has different content on main." 'Empty that repository, or choose another name (GO-LIVE.bat -From inputs).' }
+      if (-not (Confirm-Step 'Keep the old content on a backup branch and replace main with this project?' $false)) { Stop-GoLive 'The existing repository was left untouched.' 'Choose another repository name (GO-LIVE.bat -From inputs), or empty that repository first.' }
+      $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+      Must 'Saving the old main to a backup branch' (Invoke-Native 'git' @('push','origin',"origin/main:refs/heads/backup-before-go-live-$stamp")) 'Nothing was overwritten.'
+      Write-Ok "Old content kept on branch backup-before-go-live-$stamp"
+      $pushArgs = @('push','-u','--force-with-lease','origin','main')
+    }
+  }
+  Must 'git push' (Invoke-Native 'git' $pushArgs) 'If it says the workflow scope is missing run: gh auth refresh -s workflow'
+
   Write-Ok 'Code pushed'
 
   # Pages source = GitHub Actions

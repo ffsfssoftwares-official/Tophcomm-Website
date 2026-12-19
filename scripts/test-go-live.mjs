@@ -49,6 +49,23 @@ check("script has no ternary operator, null-coalescing or && (not valid in Windo
 check("no secret-shaped strings in the source", !/(re_[A-Za-z0-9]{20,}|sk_live_|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN)/.test(ps));
 check("the batch file refreshes a stale go-live.ps1 before the script tests (only that one file)", /Sync-SelfScript\n\s*Must 'Script tests'/.test(ps) && /\$syncTarget = Join-Path \$Root 'go-live\\go-live\.ps1'/.test(ps));
 check("browser tests run against a not-live build (the live build is only for the build and security checks)", /Test build \(not-live\)[\s\S]*?playwright[\s\S]*?test:e2e/.test(ps) && ps.indexOf("Test build (not-live)") > ps.indexOf("Production build"));
+// typed answers are validated; the same patterns are applied here to the exact mistakes a real run made
+const rxOf = (n) => { const m = ps.match(new RegExp("^\\$" + n + "\\s*=\\s*'(.*)'$", "m")); return m ? new RegExp(m[1], "i") : null; };
+const [rOwner, rRepo, rAcct, rCal, rGa4] = ["RxOwner", "RxRepo", "RxAcct", "RxCal", "RxGa4"].map(rxOf);
+check("input patterns are defined", [rOwner, rRepo, rAcct, rCal, rGa4].every(Boolean));
+if ([rOwner, rRepo, rAcct, rCal, rGa4].every(Boolean)) {
+  const link = "https://github.com/ffsfssoftwares-official/Tophcomm-Website.git";
+  const id = "0123456789abcdef0123456789abcdef";
+  check("a github.com link is not an owner name (it is parsed instead)", !rOwner.test(link));
+  check("a repository name is not a Cloudflare Account ID", !rAcct.test("Tophcomm-Website"));
+  check("a Cloudflare Account ID is not a Cal.com link", !rCal.test(id) && rAcct.test(id));
+  check("a repository name is accepted and a link is not", rRepo.test("Tophcomm-Website") && !rRepo.test(link));
+  check("owner names: valid accepted, invalid refused", rOwner.test("ffsfssoftwares-official") && !rOwner.test("-bad") && !rOwner.test("bad-") && !rOwner.test("has space"));
+  check("Cal.com and GA4 formats", rCal.test("fritz/discovery-call") && !rCal.test("fritz") && rGa4.test("G-ABC123XYZ9") && !rGa4.test("UA-123"));
+}
+check("inputs use Ask-Valid, repair shifted saved answers and parse links", /function Ask-Valid/.test(ps) && /function Parse-GitHubRef/.test(ps) && /\$calDef -match \$RxAcct/.test(ps));
+check("an existing repository is never overwritten without a backup branch and a yes", /backup-before-go-live/.test(ps) && /--force-with-lease/.test(ps) && /Keep the old content on a backup branch/.test(ps));
+check("a private existing repository is only made public after a yes", /Make \$full public now\?/.test(ps) && /--accept-visibility-change-consequences/.test(ps));
 check("secrets are read with a hidden prompt", /Read-Host[^\n]*-AsSecureString/.test(ps));
 const writes = ps.split("\n").filter((l) => /(Set-Content|Out-File|Add-Content|>\s*\$|\.WriteAll)/.test(l));
 check("only non-secret state, git-ignore and the log are ever written to disk", writes.every((l) => /StateFile|\$gi\b|\$syncTarget|Set-State|ConvertTo-Json -Depth 6/.test(l)), writes.join(" || ").slice(0, 200));
