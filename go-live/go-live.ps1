@@ -42,6 +42,21 @@ if (-not (Test-Path -LiteralPath (Join-Path $Root 'package.json'))) {
   Write-Host "package.json not found in $Root. Run GO-LIVE.bat from the unzipped project folder." -ForegroundColor Red
   exit 2
 }
+# Windows .cmd shims (npm, tsc, vite...) break when the folder path holds & ^ % ! ( ) or similar, and are fragile with spaces.
+# Only letters, digits, dot, underscore and hyphen are allowed in the path; anything else stops here with the fix.
+$SafePath = '^[A-Za-z]:\\[A-Za-z0-9._\\-]*$'
+if ($Root -notmatch $SafePath) {
+  Write-Host ''
+  Write-Host "  [FAIL] This folder path is not safe for the build tools:" -ForegroundColor Red
+  Write-Host "         $Root" -ForegroundColor Red
+  Write-Host '         Windows breaks npm and tsc when a folder name contains a space, & ^ % ! ( ) or similar characters.' -ForegroundColor Yellow
+  Write-Host '  What to do: copy the project to a plain path, then run GO-LIVE.bat from the copy. In a Command Prompt:' -ForegroundColor Yellow
+  Write-Host ('    robocopy "{0}" "C:\tophcomm-systems" /E /XD node_modules' -f $Root) -ForegroundColor White
+  Write-Host '    cd /d C:\tophcomm-systems' -ForegroundColor White
+  Write-Host '    GO-LIVE.bat' -ForegroundColor White
+  Write-Host '  Nothing was changed. Your settings file and progress are copied with the folder.' -ForegroundColor Yellow
+  exit 2
+}
 Set-Location -LiteralPath $Root
 
 # ------------------------------------------------------------------ output helpers
@@ -136,7 +151,18 @@ function Invoke-Interactive {
   if ($null -eq $LASTEXITCODE) { return 0 }
   return [int]$LASTEXITCODE
 }
-function Must([string]$what, $r, [string]$fix = '') { if ($r.Code -ne 0) { Stop-GoLive "$what failed (exit code $($r.Code))." $fix } }
+function Must([string]$what, $r, [string]$fix = '') {
+  if ($r.Code -ne 0) {
+    # Long test output scrolls away, so repeat just the failing lines right above the stop message.
+    $bad = @(($r.Out -split "`n") | Where-Object { $_ -match '^\s*(FAIL|\[FAIL\]|Error:|ERROR)' } | Select-Object -First 12)
+    if ($bad.Count -gt 0) {
+      Write-Host ''
+      Write-Host '  The failing lines were:' -ForegroundColor Yellow
+      foreach ($b in $bad) { Write-Host ("    " + $b.Trim()) -ForegroundColor Red }
+    }
+    Stop-GoLive "$what failed (exit code $($r.Code))." $fix
+  }
+}
 
 # ------------------------------------------------------------------ Cloudflare and Resend REST
 function Read-ApiError($err) {
@@ -236,6 +262,27 @@ function Phase-Preflight {
   Mark-Done 'preflight'
 }
 
+function Sync-SelfScript {
+  # GO-LIVE.bat carries the newest copy of this program. If go-live\go-live.ps1 in the folder is older (only the .bat was
+  # replaced), the drift test would fail for a harmless reason, so bring the folder copy up to date first.
+  $self = $env:GOLIVE_SELF
+  if (-not $self -or $self -notmatch '\.bat$' -or -not (Test-Path -LiteralPath $self)) { return }
+  try {
+    $raw = [IO.File]::ReadAllText($self)
+    $m = $raw.IndexOf('::PS' + '-BEGIN')
+    if ($m -lt 0) { return }
+    $body = $raw.Substring($m + 10).TrimStart("`r", "`n").Replace("`r`n", "`n")
+    $syncTarget = Join-Path $Root 'go-live\go-live.ps1'
+    $have = ''
+    if (Test-Path -LiteralPath $syncTarget) { $have = ([IO.File]::ReadAllText($syncTarget)).Replace("`r`n", "`n") }
+    if ($have -ne $body) {
+      New-Item -ItemType Directory -Force -Path (Split-Path -Parent $syncTarget) | Out-Null
+      [IO.File]::WriteAllText($syncTarget, $body, (New-Object Text.ASCIIEncoding))
+      Write-Info 'Updated go-live\go-live.ps1 to match this GO-LIVE.bat (the folder copy was older).'
+    }
+  } catch { Write-Warn2 "Could not compare go-live.ps1 with this file: $($_.Exception.Message)" }
+}
+
 function Phase-Verify {
   Write-Phase 2 'Verify the build before anything goes public'
   if ($Plan) { Write-PlanLine 'npm ci, typecheck, launch-check, live build, security-check, script and Worker tests'; return }
@@ -245,11 +292,17 @@ function Phase-Verify {
   $old = $env:VITE_SITE_LIVE; $env:VITE_SITE_LIVE = 'true'
   try { Must 'Production build' (Invoke-Native 'npm' @('run','build')) 'Send me the error text above.' } finally { $env:VITE_SITE_LIVE = $old }
   Must 'Security check of the built site' (Invoke-Native 'node' @('scripts/security-check.mjs')) 'A check failed. Do not publish; send me the lines marked FAIL.'
-  Must 'Script tests' (Invoke-Native 'npm' @('run','test:scripts')) 'Send me the error text above.'
+  Sync-SelfScript
+  Must 'Script tests' (Invoke-Native 'npm' @('run','test:scripts')) 'Send me the failing lines shown above. If one says the PowerShell inside GO-LIVE.bat differs from go-live.ps1, only GO-LIVE.bat was updated: unzip the latest package over this folder (Replace all) and run it again.'
   Must 'Worker tests' (Invoke-Native 'npm' @('run','test:worker')) 'Send me the error text above.'
   $full = [bool](Cfg 'runFullTests' $false)
   if (-not $Yes -and -not $full) { $full = Confirm-Step 'Also run the full browser test suite? (about 10 minutes, downloads a test browser)' $false }
   if ($full) {
+    # The browser tests check a NOT-live build (noindex, design lab on). The build above is the live one, so rebuild that way first.
+    # This local dist is only for testing: GitHub Actions makes the real build later.
+    $liveVar = $env:VITE_SITE_LIVE
+    Remove-Item Env:VITE_SITE_LIVE -ErrorAction SilentlyContinue
+    try { Must 'Test build (not-live)' (Invoke-Native 'npm' @('run','build')) 'Send me the error text above.' } finally { if ($liveVar) { $env:VITE_SITE_LIVE = $liveVar } }
     [void](Invoke-Native 'npx' @('playwright','install','chromium'))
     Must 'Browser test suite' (Invoke-Native 'npm' @('run','test:e2e')) 'A browser test failed. Send me the lines marked FAIL.'
   }

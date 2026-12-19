@@ -76,6 +76,29 @@ if (-not (Test-Path -LiteralPath (Join-Path $Root 'package.json'))) {
   Write-Host "package.json not found in $Root. Run GO-LIVE.bat from the unzipped project folder." -ForegroundColor Red
   exit 2
 }
+# Windows .cmd shims (npm, tsc, vite...) break when the folder path holds & ^ % ! ( ) or similar, and are fragile with spaces.
+# Only letters, digits, dot, underscore and hyphen are allowed in the path; anything else stops here with the fix.
+$SafePath = '^[A-Za-z]:\\[A-Za-z0-9._\\-]*$'
+if ($Root -notmatch $SafePath) {
+  Write-Host ''
+  Write-Host "  [FAIL] This folder path is not safe for the build tools:" -ForegroundColor Red
+  Write-Host "         $Root" -ForegroundColor Red
+  Write-Host '         Windows breaks npm and tsc when a folder name contains a space, & ^ % ! ( ) or similar characters.' -ForegroundColor Yellow
+  Write-Host '  What to do: copy the project to a plain path, then run GO-LIVE.bat from the copy. In a Command Prompt:' -ForegroundColor Yellow
+  Write-Host ('    robocopy "{0}" "C:\tophcomm-systems" /E /XD node_modules' -f $Root) -ForegroundColor White
+  Write-Host '    cd /d C:\tophcomm-systems' -ForegroundColor White
+  Write-Host '    GO-LIVE.bat' -ForegroundColor White
+  Write-Host '  Nothing was changed. Your settings file and progress are copied with the folder.' -ForegroundColor Yellow
+  exit 2
+}
+# Patterns for the public values typed into the window. A wrong answer is refused and asked again (a real run once got
+# a GitHub link at the owner question, and every later answer shifted by one).
+$RxOwner = '^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$'
+$RxRepo  = '^[A-Za-z0-9._-]{1,100}$'
+$RxAcct  = '^[0-9a-f]{32}$'
+$RxCal   = '^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)?$'
+$RxGa4   = '^G-[A-Za-z0-9]{4,20}$'
+$RxCfTok = '^[A-Za-z0-9]{16,64}$'
 Set-Location -LiteralPath $Root
 
 # ------------------------------------------------------------------ output helpers
@@ -127,6 +150,40 @@ function Confirm-Step([string]$q, [bool]$default = $true) {
   if ([string]::IsNullOrWhiteSpace($a)) { return $default }
   return ($a.Trim().ToLower().StartsWith('y'))
 }
+
+function Parse-GitHubRef([string]$v) {
+  # Accepts "owner", "owner/repo" or a github.com link (with or without .git) and returns Owner and Repo, or $null.
+  $x = "$v".Trim()
+  if (-not $x) { return $null }
+  $x = $x -replace '^https?://(www\.)?github\.com/', ''
+  $x = $x -replace '^github\.com/', ''
+  $x = $x.TrimEnd('/')
+  $x = $x -replace '\.git$', ''
+  $parts = @($x -split '/')
+  if ($parts.Count -lt 1 -or $parts.Count -gt 2) { return $null }
+  if ($parts[0] -notmatch $RxOwner) { return $null }
+  $r = ''
+  if ($parts.Count -eq 2) {
+    if ($parts[1] -notmatch $RxRepo) { return $null }
+    $r = $parts[1]
+  }
+  return [pscustomobject]@{ Owner = $parts[0]; Repo = $r }
+}
+function Ask-Valid([string]$prompt, [string]$default, [string]$rx, [string]$hint, [switch]$Optional, [string]$Strip = '') {
+  $opt = ($Optional -or $Plan)
+  $d = $default
+  if ($d -and ($d -notmatch $rx)) { $d = '' }
+  while ($true) {
+    $a = Ask $prompt $d
+    if ($Strip) { $a = $a -replace $Strip, '' }
+    if (-not $a -and $opt) { return '' }
+    if ($a -and ($a -match $rx)) { return $a }
+    if ($Yes) { Stop-GoLive "The value for '$prompt' is not valid." $hint }
+    Write-Bad "That does not look right. $hint"
+    if ($a -match $RxAcct -and $rx -ne $RxAcct) { Write-Info 'That is a 32-character Cloudflare Account ID. It belongs at the Account ID question.' }
+    $d = ''
+  }
+}
 function Pause-Step([string]$msg) {
   if ($Yes) { return }
   [void](Read-Host "  $msg  (press Enter to continue)")
@@ -170,7 +227,18 @@ function Invoke-Interactive {
   if ($null -eq $LASTEXITCODE) { return 0 }
   return [int]$LASTEXITCODE
 }
-function Must([string]$what, $r, [string]$fix = '') { if ($r.Code -ne 0) { Stop-GoLive "$what failed (exit code $($r.Code))." $fix } }
+function Must([string]$what, $r, [string]$fix = '') {
+  if ($r.Code -ne 0) {
+    # Long test output scrolls away, so repeat just the failing lines right above the stop message.
+    $bad = @(($r.Out -split "`n") | Where-Object { $_ -match '^\s*(FAIL|\[FAIL\]|Error:|ERROR)' } | Select-Object -First 12)
+    if ($bad.Count -gt 0) {
+      Write-Host ''
+      Write-Host '  The failing lines were:' -ForegroundColor Yellow
+      foreach ($b in $bad) { Write-Host ("    " + $b.Trim()) -ForegroundColor Red }
+    }
+    Stop-GoLive "$what failed (exit code $($r.Code))." $fix
+  }
+}
 
 # ------------------------------------------------------------------ Cloudflare and Resend REST
 function Read-ApiError($err) {
@@ -270,6 +338,27 @@ function Phase-Preflight {
   Mark-Done 'preflight'
 }
 
+function Sync-SelfScript {
+  # GO-LIVE.bat carries the newest copy of this program. If go-live\go-live.ps1 in the folder is older (only the .bat was
+  # replaced), the drift test would fail for a harmless reason, so bring the folder copy up to date first.
+  $self = $env:GOLIVE_SELF
+  if (-not $self -or $self -notmatch '\.bat$' -or -not (Test-Path -LiteralPath $self)) { return }
+  try {
+    $raw = [IO.File]::ReadAllText($self)
+    $m = $raw.IndexOf('::PS' + '-BEGIN')
+    if ($m -lt 0) { return }
+    $body = $raw.Substring($m + 10).TrimStart("`r", "`n").Replace("`r`n", "`n")
+    $syncTarget = Join-Path $Root 'go-live\go-live.ps1'
+    $have = ''
+    if (Test-Path -LiteralPath $syncTarget) { $have = ([IO.File]::ReadAllText($syncTarget)).Replace("`r`n", "`n") }
+    if ($have -ne $body) {
+      New-Item -ItemType Directory -Force -Path (Split-Path -Parent $syncTarget) | Out-Null
+      [IO.File]::WriteAllText($syncTarget, $body, (New-Object Text.ASCIIEncoding))
+      Write-Info 'Updated go-live\go-live.ps1 to match this GO-LIVE.bat (the folder copy was older).'
+    }
+  } catch { Write-Warn2 "Could not compare go-live.ps1 with this file: $($_.Exception.Message)" }
+}
+
 function Phase-Verify {
   Write-Phase 2 'Verify the build before anything goes public'
   if ($Plan) { Write-PlanLine 'npm ci, typecheck, launch-check, live build, security-check, script and Worker tests'; return }
@@ -279,11 +368,17 @@ function Phase-Verify {
   $old = $env:VITE_SITE_LIVE; $env:VITE_SITE_LIVE = 'true'
   try { Must 'Production build' (Invoke-Native 'npm' @('run','build')) 'Send me the error text above.' } finally { $env:VITE_SITE_LIVE = $old }
   Must 'Security check of the built site' (Invoke-Native 'node' @('scripts/security-check.mjs')) 'A check failed. Do not publish; send me the lines marked FAIL.'
-  Must 'Script tests' (Invoke-Native 'npm' @('run','test:scripts')) 'Send me the error text above.'
+  Sync-SelfScript
+  Must 'Script tests' (Invoke-Native 'npm' @('run','test:scripts')) 'Send me the failing lines shown above. If one says the PowerShell inside GO-LIVE.bat differs from go-live.ps1, only GO-LIVE.bat was updated: unzip the latest package over this folder (Replace all) and run it again.'
   Must 'Worker tests' (Invoke-Native 'npm' @('run','test:worker')) 'Send me the error text above.'
   $full = [bool](Cfg 'runFullTests' $false)
   if (-not $Yes -and -not $full) { $full = Confirm-Step 'Also run the full browser test suite? (about 10 minutes, downloads a test browser)' $false }
   if ($full) {
+    # The browser tests check a NOT-live build (noindex, design lab on). The build above is the live one, so rebuild that way first.
+    # This local dist is only for testing: GitHub Actions makes the real build later.
+    $liveVar = $env:VITE_SITE_LIVE
+    Remove-Item Env:VITE_SITE_LIVE -ErrorAction SilentlyContinue
+    try { Must 'Test build (not-live)' (Invoke-Native 'npm' @('run','build')) 'Send me the error text above.' } finally { if ($liveVar) { $env:VITE_SITE_LIVE = $liveVar } }
     [void](Invoke-Native 'npx' @('playwright','install','chromium'))
     Must 'Browser test suite' (Invoke-Native 'npm' @('run','test:e2e')) 'A browser test failed. Send me the lines marked FAIL.'
   }
@@ -293,18 +388,36 @@ function Phase-Verify {
 
 function Phase-Inputs {
   Write-Phase 3 'Inputs (public values only; secrets are asked later, when needed)'
-  $owner = Ask 'GitHub owner (user or organisation)' (Get-State 'owner' (Cfg 'owner' 'ffsfssoftwares-official'))
-  $repo  = Ask 'Repository name' (Get-State 'repo' (Cfg 'repo' 'tophcomm-systems'))
-  $acct  = Ask 'Cloudflare Account ID (dash.cloudflare.com > any site > right column)' (Get-State 'accountId' (Cfg 'cloudflareAccountId' ''))
-  if (-not $acct -and -not $Plan) {
-    Write-Info 'You can find it after creating the Cloudflare account. Open dash.cloudflare.com, click your site (or Account home > the three dots > Copy account ID).'
-    $acct = Ask 'Cloudflare Account ID' ''
+  Write-Info 'One value per question. Press Enter to accept the value shown in [brackets].'
+  $ownerDef = [string](Get-State 'owner' (Cfg 'owner' 'ffsfssoftwares-official'))
+  $repoDef  = [string](Get-State 'repo' (Cfg 'repo' 'tophcomm-systems'))
+  $acctDef  = [string](Get-State 'accountId' (Cfg 'cloudflareAccountId' ''))
+  $calDef   = [string](Get-State 'calLink' (Cfg 'calLink' ''))
+  # repair an earlier shifted answer: a saved link becomes owner + repo, and a saved 32-character id moves to the Account ID question
+  $saved = Parse-GitHubRef $ownerDef
+  if ($saved) { $ownerDef = $saved.Owner; if ($saved.Repo) { $repoDef = $saved.Repo } } else { $ownerDef = '' }
+  if ($acctDef -notmatch $RxAcct -and $calDef -match $RxAcct) { $acctDef = $calDef; $calDef = '' }
+
+  $ref = $null
+  while (-not $ref) {
+    $raw = Ask 'GitHub owner: the account or organisation name, like ffsfssoftwares-official' $ownerDef
+    $ref = Parse-GitHubRef $raw
+    if (-not $ref) {
+      if ($Yes) { Stop-GoLive "The GitHub owner '$raw' is not valid." 'Fix the owner in go-live.config.json (just the name), then run again.' }
+      Write-Bad "'$raw' is not a GitHub account name. Type only the name: letters, numbers and hyphens (a github.com link is also accepted)."
+      $ownerDef = ''
+    }
   }
+  $owner = $ref.Owner
+  if ($ref.Repo) { $repoDef = $ref.Repo; Write-Info "Using repository '$($ref.Repo)' from that link." }
+  $repo = Ask-Valid 'Repository name (only the name, not the link)' $repoDef $RxRepo 'Letters, numbers, dots, hyphens and underscores only.'
+  $acct = Ask-Valid 'Cloudflare Account ID (32 characters; dash.cloudflare.com > Account home > the three dots > Copy account ID)' $acctDef $RxAcct 'It is exactly 32 letters and digits, for example 0123456789abcdef0123456789abcdef.'
   if (-not $Plan -and -not $acct) { Stop-GoLive 'The Cloudflare Account ID is needed.' 'Create the Cloudflare account first (see the runbook, step C1), then run again.' }
+  $cal = Ask-Valid 'Cal.com link, like username/event (Enter to skip)' $calDef $RxCal 'Use username/event-name, for example fritz/discovery-call. Leave it empty to skip.' -Optional -Strip '^(https?://)?(www\.)?cal\.com/'
+  $ga4 = Ask-Valid 'Google Analytics 4 id, like G-XXXXXXX (Enter to skip)' ([string](Get-State 'ga4Id' (Cfg 'ga4Id' ''))) $RxGa4 'It starts with G- followed by letters and digits. Leave it empty to skip.' -Optional
+  $cft = Ask-Valid 'Cloudflare Web Analytics token (Enter to skip)' ([string](Get-State 'cfAnalytics' (Cfg 'cfAnalyticsToken' ''))) $RxCfTok 'Letters and digits only (16 to 64). Leave it empty to skip.' -Optional
   Set-State 'owner' $owner; Set-State 'repo' $repo; Set-State 'accountId' $acct
-  Set-State 'calLink' (Ask 'Cal.com link, like username/event (Enter to skip)' (Get-State 'calLink' (Cfg 'calLink' '')))
-  Set-State 'ga4Id' (Ask 'Google Analytics 4 id, like G-XXXXXXX (Enter to skip)' (Get-State 'ga4Id' (Cfg 'ga4Id' '')))
-  Set-State 'cfAnalytics' (Ask 'Cloudflare Web Analytics token (Enter to skip)' (Get-State 'cfAnalytics' (Cfg 'cfAnalyticsToken' '')))
+  Set-State 'calLink' $cal; Set-State 'ga4Id' $ga4; Set-State 'cfAnalytics' $cft
   Write-Ok "Repository: $owner/$repo   Domain: $Domain"
   Mark-Done 'inputs'
 }
@@ -358,7 +471,17 @@ function Phase-GitHub {
     Write-Info "Creating the public repository $full (free GitHub Pages needs a public repo; secrets are never in it)."
     $r = Invoke-Native 'gh' @('repo','create',$full,'--public','--description','Tophcomm Systems and FS Softwares website')
     Must 'Repository creation' $r "Sign in as an owner of '$owner' (organisation owners only), approve any SAML/SSO prompt in the browser, then run again."
-  } else { Write-Ok "Repository $full already exists" }
+  } else {
+    Write-Ok "Repository $full already exists"
+    # free GitHub Pages needs a public repository
+    $vis = (Invoke-Native 'gh' @('repo','view',$full,'--json','visibility','--jq','.visibility') -Quiet).Out.Trim()
+    if ($vis -eq 'PRIVATE') {
+      Write-Warn2 "Repository $full is private. Free GitHub Pages needs it public (nothing secret is ever in it)."
+      if ($Yes) { Stop-GoLive "Repository $full is private." 'Make it public (Settings > General > Danger zone > Change visibility), then run again.' }
+      if (-not (Confirm-Step "Make $full public now?" $false)) { Stop-GoLive 'The repository stays private, so free Pages cannot publish it.' 'Make it public, or choose another repository name (GO-LIVE.bat -From inputs).' }
+      Must 'Making the repository public' (Invoke-Native 'gh' @('repo','edit',$full,'--visibility','public','--accept-visibility-change-consequences')) 'Change it by hand: repository Settings > General > Danger zone > Change visibility.'
+    }
+  }
   $url = "https://github.com/$full.git"
   $remote = (Invoke-Native 'git' @('remote','get-url','origin') -Quiet)
   if ($remote.Code -ne 0) { [void](Invoke-Native 'git' @('remote','add','origin',$url) -Quiet) }
@@ -366,7 +489,24 @@ function Phase-GitHub {
 
   # variables first, so the first build already has them
   Set-GhVariables $full
-  Must 'git push' (Invoke-Native 'git' @('push','-u','origin','main')) 'If it says the workflow scope is missing run: gh auth refresh -s workflow'
+  # an existing repository may already hold a different main branch: never overwrite it silently
+  $pushArgs = @('push','-u','origin','main')
+  $rm = Invoke-Native 'git' @('ls-remote','--heads','origin','main') -Quiet
+  if ($rm.Code -eq 0 -and $rm.Out.Trim()) {
+    [void](Invoke-Native 'git' @('fetch','origin','main') -Quiet)
+    $anc = Invoke-Native 'git' @('merge-base','--is-ancestor','origin/main','HEAD') -Quiet
+    if ($anc.Code -ne 0) {
+      Write-Warn2 "Repository $full already has a main branch with different content."
+      if ($Yes) { Stop-GoLive "Repository $full already has different content on main." 'Empty that repository, or choose another name (GO-LIVE.bat -From inputs).' }
+      if (-not (Confirm-Step 'Keep the old content on a backup branch and replace main with this project?' $false)) { Stop-GoLive 'The existing repository was left untouched.' 'Choose another repository name (GO-LIVE.bat -From inputs), or empty that repository first.' }
+      $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+      Must 'Saving the old main to a backup branch' (Invoke-Native 'git' @('push','origin',"origin/main:refs/heads/backup-before-go-live-$stamp")) 'Nothing was overwritten.'
+      Write-Ok "Old content kept on branch backup-before-go-live-$stamp"
+      $pushArgs = @('push','-u','--force-with-lease','origin','main')
+    }
+  }
+  Must 'git push' (Invoke-Native 'git' $pushArgs) 'If it says the workflow scope is missing run: gh auth refresh -s workflow'
+
   Write-Ok 'Code pushed'
 
   # Pages source = GitHub Actions
