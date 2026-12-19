@@ -12,6 +12,15 @@ const MARK = "::PS-BEGIN";
 
 check("GO-LIVE.bat is ASCII only", !/[^\x00-\x7F]/.test(bat));
 check("go-live.ps1 is ASCII only", !/[^\x00-\x7F]/.test(ps));
+// Folder-path guard: cmd shims break on & ^ % ! ( ) and are fragile with spaces. The same pattern is applied here in JS.
+const safeSrc = (ps.match(/^\$SafePath = '(.*)'$/m) || [])[1];
+const safe = safeSrc ? new RegExp(safeSrc) : null;
+check("go-live.ps1 defines the safe-path pattern", !!safe);
+if (safe) {
+  for (const ok of ["C:\\tophcomm-systems", "D:\\work\\tophcomm_systems-1.0", "C:\\Users\\FFS\\Desktop\\tophcomm-systems"]) check(`safe path accepted: ${ok}`, safe.test(ok));
+  for (const bad of ["C:\\Users\\FFS\\Desktop\\Web & Engine\\tophcomm-systems", "C:\\Users\\FFS\\My Projects\\site", "C:\\a(b)\\site", "C:\\100%\\site", "C:\\a^b\\site", "C:\\a!b\\site", "\\\\server\\share\\site", "tophcomm-systems"]) check(`unsafe path refused: ${bad}`, !safe.test(bad));
+}
+check("the path guard runs before Set-Location and exits without changing anything", ps.indexOf("$Root -notmatch $SafePath") > 0 && ps.indexOf("$Root -notmatch $SafePath") < ps.indexOf("Set-Location -LiteralPath $Root") && /\$SafePath\) \{[\s\S]*?exit 2\n\}/.test(ps));
 check("GO-LIVE.bat uses CRLF line endings only", !/(^|[^\r])\n/.test(bat));
 const idx = bat.indexOf(MARK + "\r\n");
 check("GO-LIVE.bat has exactly one marker line", idx > 0 && bat.indexOf(MARK, idx + 1) === -1);

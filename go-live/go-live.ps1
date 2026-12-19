@@ -42,6 +42,21 @@ if (-not (Test-Path -LiteralPath (Join-Path $Root 'package.json'))) {
   Write-Host "package.json not found in $Root. Run GO-LIVE.bat from the unzipped project folder." -ForegroundColor Red
   exit 2
 }
+# Windows .cmd shims (npm, tsc, vite...) break when the folder path holds & ^ % ! ( ) or similar, and are fragile with spaces.
+# Only letters, digits, dot, underscore and hyphen are allowed in the path; anything else stops here with the fix.
+$SafePath = '^[A-Za-z]:\\[A-Za-z0-9._\\-]*$'
+if ($Root -notmatch $SafePath) {
+  Write-Host ''
+  Write-Host "  [FAIL] This folder path is not safe for the build tools:" -ForegroundColor Red
+  Write-Host "         $Root" -ForegroundColor Red
+  Write-Host '         Windows breaks npm and tsc when a folder name contains a space, & ^ % ! ( ) or similar characters.' -ForegroundColor Yellow
+  Write-Host '  What to do: copy the project to a plain path, then run GO-LIVE.bat from the copy. In a Command Prompt:' -ForegroundColor Yellow
+  Write-Host ('    robocopy "{0}" "C:\tophcomm-systems" /E /XD node_modules' -f $Root) -ForegroundColor White
+  Write-Host '    cd /d C:\tophcomm-systems' -ForegroundColor White
+  Write-Host '    GO-LIVE.bat' -ForegroundColor White
+  Write-Host '  Nothing was changed. Your settings file and progress are copied with the folder.' -ForegroundColor Yellow
+  exit 2
+}
 Set-Location -LiteralPath $Root
 
 # ------------------------------------------------------------------ output helpers
