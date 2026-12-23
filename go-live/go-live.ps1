@@ -25,6 +25,8 @@ try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::
 $Domain      = 'tophcomm.systems'
 $ForwardTo   = 'ffs.fssoftwares@gmail.com'
 $Phases      = @('preflight','verify','inputs','github','cloudflare','email','headers','worker','vars','deploy','domain','checks')
+$PagesA      = @('185.199.108.153','185.199.109.153','185.199.110.153','185.199.111.153')
+$PagesAAAA   = @('2606:50c0:8000::153','2606:50c0:8001::153','2606:50c0:8002::153','2606:50c0:8003::153')
 $CfBase      = if ($env:GOLIVE_CF_API) { $env:GOLIVE_CF_API } else { 'https://api.cloudflare.com/client/v4' }
 $ResendBase  = if ($env:GOLIVE_RESEND_API) { $env:GOLIVE_RESEND_API } else { 'https://api.resend.com' }
 $SiteBase    = if ($env:GOLIVE_SITE_BASE) { $env:GOLIVE_SITE_BASE } else { "https://$Domain" }
@@ -1033,6 +1035,61 @@ function Set-DnsProxy([string]$zid, [bool]$on) {
     [void](Cf 'PATCH' "/zones/$zid/dns_records/$($r.id)" @{ proxied = $on } -AllowFail)
   }
 }
+function Get-StaleWebRecords($recs, [string]$owner) {
+  # Cloudflare imports the old records from Namecheap when a site is added. Any web record that does not point at GitHub Pages blocks the certificate.
+  $want = ("{0}.github.io" -f "$owner".ToLower())
+  $out = @()
+  foreach ($r in @($recs)) {
+    if (-not $r) { continue }
+    $isApex = ($r.name -eq $Domain); $isWww = ($r.name -eq "www.$Domain")
+    if (-not ($isApex -or $isWww)) { continue }
+    if ($r.type -eq 'A' -and $isApex -and ($PagesA -notcontains "$($r.content)")) { $out += [pscustomobject]@{ rec = $r; action = 'delete' } }
+    elseif ($r.type -eq 'AAAA' -and $isApex -and ($PagesAAAA -notcontains "$($r.content)")) { $out += [pscustomobject]@{ rec = $r; action = 'delete' } }
+    elseif (($r.type -eq 'A' -or $r.type -eq 'AAAA') -and $isWww) { $out += [pscustomobject]@{ rec = $r; action = 'delete' } }
+    elseif ($r.type -eq 'CNAME' -and $isWww -and "$($r.content)".ToLower() -ne $want) { $out += [pscustomobject]@{ rec = $r; action = 'repoint' } }
+  }
+  return $out
+}
+function Repair-StaleWebRecords([string]$zid, [string]$owner) {
+  $recs = @(Cf 'GET' "/zones/$zid/dns_records?per_page=200")
+  $stale = @(Get-StaleWebRecords $recs $owner)
+  if ($stale.Count -eq 0) { Write-Ok 'No old web records from a previous host'; return }
+  Write-Host ''
+  Write-Host '  Old records from the previous website host were found (Cloudflare copied them from Namecheap):' -ForegroundColor Yellow
+  foreach ($x in $stale) {
+    $verb = 'remove'; if ($x.action -ne 'delete') { $verb = 'point to GitHub Pages' }
+    Write-Host ("   {0,-5} {1,-22} {2}   -> {3}" -f $x.rec.type, $x.rec.name, $x.rec.content, $verb)
+  }
+  if (-not (Confirm-Step 'Replace them so the domain points only at GitHub Pages?' $true)) { Write-Warn2 'Old records left in place: GitHub cannot issue the certificate until they are removed.'; return }
+  foreach ($x in $stale) {
+    if ($x.action -eq 'delete') { [void](Cf 'DELETE' "/zones/$zid/dns_records/$($x.rec.id)" -AllowFail) }
+    else { [void](Cf 'PATCH' "/zones/$zid/dns_records/$($x.rec.id)" @{ content = ("{0}.github.io" -f "$owner".ToLower()); proxied = $false } -AllowFail) }
+  }
+  Write-Ok 'Old web records replaced (the list above is also in the log, in case you ever need them back)'
+}
+function Invoke-PagesDomainVerification([string]$owner, [string]$zid) {
+  # Verifying the domain for THIS GitHub account is what takes it over from an old account you can no longer open.
+  Write-Host ''
+  Write-Host '  Take the domain over from the old GitHub account: verify it for this account (you control the DNS, so you can prove it).' -ForegroundColor Yellow
+  Write-Host '   1. Open https://github.com/settings/pages   (if this is an organisation: Organization settings > Pages)'
+  Write-Host "   2. Click Add a domain, enter $Domain , then Add domain."
+  Write-Host ("   3. GitHub shows a TXT record named _github-pages-challenge-{0}.{1} and a value (a long code)." -f "$owner".ToLower(), $Domain)
+  try { Start-Process 'https://github.com/settings/pages' } catch { }
+  if ($Yes) { return }
+  $val = Ask 'Paste the TXT value GitHub shows (or press Enter to add it yourself)'
+  $val = ("$val").Trim().Trim('"')
+  if ($val) {
+    if ($val -notmatch '^[A-Za-z0-9_=.-]{8,}$') { Write-Bad 'That does not look like the code (letters and digits only). Add the TXT record yourself in Cloudflare > DNS.' }
+    else {
+      $nm = ("_github-pages-challenge-{0}.{1}" -f "$owner".ToLower(), $Domain)
+      $have = @(Cf 'GET' "/zones/$zid/dns_records?type=TXT&name=$nm" -AllowFail)
+      if ($have.Count -gt 0 -and $have[0]) { Write-Ok 'The verification TXT record is already in Cloudflare' }
+      else { $z = Cf 'POST' "/zones/$zid/dns_records" @{ type = 'TXT'; name = $nm; content = $val; ttl = 1 } -AllowFail; if ($z) { Write-Ok "Added the verification TXT record $nm" } else { Write-Bad 'Could not add the TXT record. Add it in Cloudflare > DNS.' } }
+    }
+  }
+  Write-Host '   4. Back on the GitHub page, click Verify. It can take a few minutes; click again if it says not yet.'
+  Pause-Step 'When GitHub shows the domain as Verified'
+}
 function Show-PagesDiagnosis([string]$full, [string]$zid) {
   # Prints what GitHub and DNS actually say (public information only) and names the most likely cause.
   Write-Host ''
@@ -1042,6 +1099,7 @@ function Show-PagesDiagnosis([string]$full, [string]$zid) {
   if ($pg) {
     $cs = 'none yet'; if ($pg.https_certificate) { $cs = "$($pg.https_certificate.state)" }
     Write-Info ("Pages: custom domain = '{0}', source = {1}, certificate = {2}" -f $pg.cname, $pg.build_type, $cs)
+    $script:PagesCname = "$($pg.cname)"
   } else { Write-Info 'Pages: could not read the Pages settings.' }
   $hj = (Invoke-Native 'gh' @('api',"repos/$full/pages/health") -Quiet).Out
   $h = $null; try { $h = ConvertFrom-Json -InputObject (@($hj) -join "`n") } catch { }
@@ -1059,6 +1117,7 @@ function Show-PagesDiagnosis([string]$full, [string]$zid) {
       Write-Info ("Resolver {0}: {1} -> {2}" -f $srv, $Domain, ($ips -join ', '))
     } catch { Write-Info ("Resolver {0} could not resolve {1}: {2}" -f $srv, $Domain, $_.Exception.Message) }
   }
+  $recs = @()
   try {
     $recs = @(Cf 'GET' "/zones/$zid/dns_records?per_page=200")
     foreach ($r in $recs) {
@@ -1068,13 +1127,15 @@ function Show-PagesDiagnosis([string]$full, [string]$zid) {
     }
   } catch { }
   $verdict = ''
-  if ($d) {
+  $staleNow = @(Get-StaleWebRecords $recs (Get-State 'owner'))
+  if ($staleNow.Count -gt 0) { $verdict = 'Old records from the previous website host are still in DNS (the extra A, AAAA or the www CNAME that does not end in github.io, listed above). Run GO-LIVE.bat again and answer yes to replacing them.' }
+  elseif ($d) {
     if ($d.caa_error) { $verdict = 'A CAA record blocks GitHub certificate authority. In Cloudflare > DNS keep a CAA record that allows letsencrypt.org, and delete any CAA record that names only another authority.' }
     elseif ($d.is_proxied -or $d.is_cloudflare_ip) { $verdict = 'GitHub still sees Cloudflare proxy addresses. The proxy must be OFF (grey cloud) for now: wait a few minutes for DNS caches, or switch it off by hand in Cloudflare > DNS.' }
     elseif ($d.is_non_github_pages_ip_present) { $verdict = 'Other address records exist besides GitHub. In Cloudflare > DNS delete any extra A or AAAA record on tophcomm.systems that is not 185.199.108-111.153 or a 2606:50c0 address.' }
     elseif (-not $d.dns_resolves) { $verdict = 'The domain does not resolve for GitHub. Check that Namecheap shows the Cloudflare nameservers. If you added the DNSSEC DS record at Namecheap, remove it (or check that it matches exactly) until the certificate is issued.' }
   }
-  if (-not $verdict -and $pg -and -not $pg.cname) { $verdict = 'GitHub has no custom domain set. It may be claimed by another repository: open the other repository that uses tophcomm.systems (Settings > Pages) and remove the domain there, then run this phase again.' }
+  if (-not $verdict -and $pg -and -not $pg.cname) { $verdict = 'GitHub has no custom domain set. It may still be claimed by your old GitHub account. The fix is to verify the domain for this account (GO-LIVE.bat offers this step when GitHub refuses the domain).' }
   if ($verdict) { Write-Host "  Most likely cause: $verdict" -ForegroundColor Yellow } else { Write-Info 'No single cause found yet. If it stays like this after the domain is re-added, paste this block into the chat.' }
 }
 function Phase-Domain {
@@ -1088,11 +1149,27 @@ function Phase-Domain {
   # GitHub can only issue its certificate while the records point straight at GitHub, so the proxy is off for a few minutes.
   Set-DnsProxy $zid $false
   Write-Ok 'Cloudflare proxy switched off temporarily'
+  Repair-StaleWebRecords $zid $owner
+  $script:PagesCname = $null
   $set = Invoke-Native 'gh' @('api','-X','PUT',"repos/$full/pages",'-f',"cname=$Domain") -Quiet
-  if ($set.Code -ne 0) { Write-Warn2 "GitHub did not accept the custom domain yet: $($set.Out.Trim()). Retrying." }
+  if ($set.Code -ne 0) {
+    $why = "$($set.Out)".Trim()
+    Write-Warn2 "GitHub did not accept the custom domain yet: $why"
+    if ($why -match 'taken|already|verif|in use') {
+      Invoke-PagesDomainVerification $owner $zid
+      $set = Invoke-Native 'gh' @('api','-X','PUT',"repos/$full/pages",'-f',"cname=$Domain") -Quiet
+      if ($set.Code -ne 0) { Write-Info "Still not accepted: $("$($set.Out)".Trim())" }
+    }
+  }
   $ok = $false
   for ($i = 0; $i -lt 40; $i++) {
-    if ($i -eq 4) { Show-PagesDiagnosis $full $zid }
+    if ($i -eq 4) {
+      Show-PagesDiagnosis $full $zid
+      if (($null -ne $script:PagesCname) -and ($script:PagesCname -eq '')) {
+        Invoke-PagesDomainVerification $owner $zid
+        [void](Invoke-Native 'gh' @('api','-X','PUT',"repos/$full/pages",'-f',"cname=$Domain") -Quiet)
+      }
+    }
     if ($i -eq 12 -or $i -eq 26) {
       Write-Info 'Removing and re-adding the custom domain to restart GitHub DNS check...'
       [void](Invoke-Native 'gh' @('api','-X','PUT',"repos/$full/pages",'-F','cname=null') -Quiet)
