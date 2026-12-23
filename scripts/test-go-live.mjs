@@ -11,6 +11,13 @@ const ps = readFileSync("go-live/go-live.ps1", "utf8");
 const MARK = "::PS-BEGIN";
 
 check("GO-LIVE.bat is ASCII only", !/[^\x00-\x7F]/.test(bat));
+{
+  const fix = ps.slice(ps.indexOf("function Invoke-FixForm"));
+  check("FIX-FORM restores a reset wrangler.toml from the Cloudflare account instead of stopping", /Restoring wrangler\.toml from Cloudflare/.test(fix) && /cloudflare-bootstrap\.mjs','--write-wrangler'/.test(fix));
+  check("FIX-FORM no longer stops on the KV placeholder before asking for the token", fix.indexOf("wrangler.toml still has the KV placeholder.' 'Run GO-LIVE.bat first") === -1);
+  check("FIX-FORM restores wrangler.toml only after the token is accepted", fix.indexOf("Ensure-CfToken") > -1 && fix.indexOf("Ensure-CfToken") < fix.indexOf("Restoring wrangler.toml from Cloudflare"));
+  check("FIX-FORM still refuses to deploy if the placeholder survives the restore", /still has the KV placeholder after restoring/.test(fix));
+}
 check("go-live.ps1 is ASCII only", !/[^\x00-\x7F]/.test(ps));
 check("-Only runs just the named phases (for example email,worker) and rejects unknown names", /\[string\]\$Only = ''/.test(ps) && /if \(\$Only\) \{ return \(@\(\$Only -split/.test(ps) && /Unknown phase '\$onlyName'/.test(ps));
 check("no function assigns a local variable named like a script-level one (PowerShell names are case-insensitive and callees see the caller's locals)", !/^[ \t]+\$(state|config|domain|root|phases|results|logdir|statefile|configfile|yes|plan|force|from)[ \t]*(=|\+=)/im.test(ps));

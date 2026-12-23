@@ -1366,7 +1366,6 @@ function Invoke-FixForm {
   if ($Plan) { Write-PlanLine 'ask for the Resend key and Cloudflare token; run the email phase; wrangler deploy; set RESEND_API_KEY; check /health reports mail true'; return }
   $toml = Join-Path $Root 'workers/contact-form/wrangler.toml'
   if (-not (Test-Path -LiteralPath $toml)) { Stop-GoLive 'The Worker folder was not found.' 'Run FIX-FORM.bat from inside the unzipped project folder.' }
-  if ((Get-Content -LiteralPath $toml -Raw) -match 'REPLACE_WITH_KV_NAMESPACE_ID') { Stop-GoLive 'wrangler.toml still has the KV placeholder.' 'Run GO-LIVE.bat first so the Cloudflare setup phase finishes.' }
   Write-Host ''
   Write-Host '  Two keys, typed once and never shown or saved:' -ForegroundColor Yellow
   Write-Host '   - Resend API key (starts with re_): resend.com > API Keys > Create API Key > Full access.'
@@ -1383,6 +1382,22 @@ function Invoke-FixForm {
   } finally { Pop-Location }
   Ensure-ResendKey -Required
   [void](Ensure-CfToken)
+  # wrangler.toml loses its Cloudflare values when a newer package is unzipped over the folder. Put them back from the account.
+  if ((Get-Content -LiteralPath $toml -Raw) -match 'REPLACE_WITH_KV_NAMESPACE_ID') {
+    Write-Host ''
+    Write-Info 'wrangler.toml has lost its Cloudflare values (a newer package was probably unzipped over the folder).'
+    Write-Info 'Restoring them from your Cloudflare account. It finds your existing KV namespace and Access app, and only creates one if it is missing.'
+    $acctFix = [string](Get-State 'accountId' (Cfg 'cloudflareAccountId' ''))
+    if ($acctFix -notmatch $RxAcct) { $acctFix = Ask-Valid 'Cloudflare Account ID (32 characters, in the dashboard address after dash.cloudflare.com/)' '' $RxAcct 'It is 32 letters and numbers.' }
+    Set-State 'accountId' $acctFix
+    $env:CLOUDFLARE_API_TOKEN = $script:CfToken; $env:CLOUDFLARE_ACCOUNT_ID = $acctFix
+    try {
+      $rf = Invoke-Native 'node' @('scripts/cloudflare-bootstrap.mjs','--write-wrangler')
+      Must 'Restoring wrangler.toml from Cloudflare' $rf 'Read the error above. Usually a missing token permission (runbook step C3).'
+    } finally { Remove-Item Env:CLOUDFLARE_API_TOKEN -ErrorAction SilentlyContinue; Remove-Item Env:CLOUDFLARE_ACCOUNT_ID -ErrorAction SilentlyContinue }
+    if ((Get-Content -LiteralPath $toml -Raw) -match 'REPLACE_WITH_KV_NAMESPACE_ID') { Stop-GoLive 'wrangler.toml still has the KV placeholder after restoring.' 'Run GO-LIVE.bat -Only cloudflare, then run FIX-FORM.bat again.' }
+    Write-Ok 'wrangler.toml restored'
+  }
   $script:ResendSkipped = $false
 
   # 1. domain and DNS records at Resend, waits for verification
