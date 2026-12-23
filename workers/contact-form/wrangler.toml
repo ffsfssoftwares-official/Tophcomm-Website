@@ -19,15 +19,15 @@ RATE_LIMIT_PER_HOUR = "5"
 #   ACCESS_TEAM_DOMAIN  your Zero Trust team name, e.g. "ffs.cloudflareaccess.com"
 #   ACCESS_AUD          the Application Audience (AUD) tag of the Access app that protects forms.tophcomm.systems/api/admin*
 #   ADMIN_EMAILS        comma-separated emails allowed to use the console
-ACCESS_TEAM_DOMAIN = ""
-ACCESS_AUD = ""
+ACCESS_TEAM_DOMAIN = "still-brook-ee4e.cloudflareaccess.com"
+ACCESS_AUD = "b6d0f68f492aa936b673ba6f5598cc6e8e4501c946ffcb37ce54850eb8e1136b"
 ADMIN_EMAILS = "ffs.fssoftwares@gmail.com,fritz@tophcomm.systems"
 
 # Per-IP rate limiting + newsletter list storage.
 # Create once:  npx wrangler kv namespace create FORMS_KV   then paste the id below.
 [[kv_namespaces]]
 binding = "FORMS_KV"
-id = "REPLACE_WITH_KV_NAMESPACE_ID"
+id = "6034b4adffde44258666796336d89be7"
 
 # SECRETS (never commit; set with `npx wrangler secret put <NAME>`):
 #   TURNSTILE_SECRET   Cloudflare Turnstile secret key
