@@ -15,7 +15,7 @@ export type LoadResult =
 const base = () => `${ENV.formsEndpoint}/api/admin`;
 export const loginUrl = () => `${base()}/login`;
 
-async function call(path: string, init: RequestInit = {}): Promise<{ status: number; json: any }> { // eslint-disable-line @typescript-eslint/no-explicit-any
+export async function call(path: string, init: RequestInit = {}): Promise<{ status: number; json: any }> { // eslint-disable-line @typescript-eslint/no-explicit-any
   const headers: Record<string, string> = { ...(init.headers as Record<string, string> | undefined) };
   if (init.method && init.method !== "GET") headers["X-Console"] = "1";
   try {

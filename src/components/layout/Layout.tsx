@@ -8,6 +8,7 @@ import { CompareBar } from "@/components/CompareBar";
 import { ConsentBanner } from "@/components/ConsentBanner";
 import { AnnouncementBar } from "@/components/AnnouncementBar";
 import { DesignSwitcher } from "@/components/DesignSwitcher";
+import { RatingsTab } from "@/components/RatingsTab";
 import { Skeleton } from "@/components/ui/form-controls";
 import { RouteErrorBoundary } from "@/components/RouteErrorBoundary";
 
@@ -69,6 +70,7 @@ export function Layout() {
       <CompareBar />
       <ConsentBanner />
       <DesignSwitcher />
+      <RatingsTab />
       <ScrollManager />
     </div>
   );

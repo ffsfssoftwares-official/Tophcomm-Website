@@ -20,6 +20,7 @@ const PAGES: SearchItem[] = [
   { id: "p-about", kind: "Page", title: "About", description: "Our story, mission and credentials", keywords: "company who we are mission", to: "/about" },
   { id: "p-team", kind: "Page", title: "Team", description: "Leadership and credentials", keywords: "people founder leadership", to: "/team" },
   { id: "p-contact", kind: "Page", title: "Contact", description: "Talk to us or book a call", keywords: "email phone book call demo support", to: "/contact" },
+  { id: "p-reviews", kind: "Page", title: "Client reviews", description: "What clients say about working with us", keywords: "reviews testimonials ratings feedback clients", to: "/reviews" },
   { id: "p-quote", kind: "Page", title: "Get a quote", description: "Tell us about your project", keywords: "quote pricing estimate proposal", to: "/get-quote" },
   { id: "p-downloads", kind: "Page", title: "Downloads", description: "Installers, brochures and release notes", keywords: "download installer windows exe msi", to: "/downloads" },
   { id: "p-security", kind: "Page", title: "Security & trust", description: "How we protect your data and report vulnerabilities", keywords: "security privacy disclosure vulnerability trust", to: "/security" },

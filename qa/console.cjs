@@ -16,7 +16,7 @@ function fakeWorker(ctx, init = {}) {
   ctx.route("**/*", async (route) => {
     const req = route.request(), url = req.url();
     if (url.includes("googletagmanager.com") || url.includes("google-analytics.com")) { st.gtm++; return route.fulfill({ status: 200, contentType: "application/javascript", body: "" }); }
-    if (url.includes("challenges.cloudflare.com")) return route.fulfill({ status: 200, contentType: "application/javascript", body: "window.turnstile={render:function(){return 'w'},reset:function(){},remove:function(){}};" });
+    if (url.includes("challenges.cloudflare.com")) return route.fulfill({ status: 200, contentType: "application/javascript", body: "window.turnstile={render:function(el,o){setTimeout(function(){o.callback('tok-test')},30);return 'w'},reset:function(){},remove:function(){}};" });
     if (!url.startsWith(FORMS)) return url.startsWith(BASE) || url.startsWith("data:") || url.startsWith("blob:") ? route.continue() : route.abort();
     const origin = req.headers()["origin"] || BASE;
     const cors = { "access-control-allow-origin": origin, "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type, x-console, x-file-name", "access-control-allow-methods": "GET, PUT, POST, DELETE, OPTIONS" };
@@ -25,6 +25,23 @@ function fakeWorker(ctx, init = {}) {
     const json = (status, body) => route.fulfill({ status, contentType: "application/json", headers: cors, body: JSON.stringify(body) });
     if (path === "/api/config") return json(200, st.published);
     if (path.startsWith("/api/media/")) return route.fulfill({ status: 200, contentType: "image/png", headers: cors, body: PNG });
+    // ---- reviews (public and admin) ----
+    st.rv = st.rv || init.rv || { settings: { pageEnabled: true, tabEnabled: true, links: [] }, items: [], invites: [] };
+    const rv = st.rv, hex = (n) => Array.from({ length: n }, () => "0123456789abcdef"[Math.floor(Math.random() * 16)]).join("");
+    const approved = () => rv.items.filter((i) => i.status === "approved");
+    const sum = () => { const a = approved(), d = [0, 0, 0, 0, 0]; a.forEach((i) => d[i.rating - 1]++); return { count: a.length, average: a.length ? Math.round(a.reduce((x, i) => x + i.rating, 0) / a.length * 10) / 10 : 0, distribution: d }; };
+    if (path === "/api/reviews" && m === "GET") { st.rvPublicCalls = (st.rvPublicCalls || 0) + 1; const live = rv.settings.pageEnabled; return json(200, { ok: true, pageEnabled: rv.settings.pageEnabled, tabEnabled: rv.settings.tabEnabled, ...sum(), reviews: live ? approved().map((i) => ({ id: i.id, kind: i.kind, name: i.name, role: i.role, company: i.company, rating: i.rating, text: i.text, at: "2026-12-20", sourceLabel: i.sourceLabel, sourceUrl: i.sourceUrl })) : [], links: live ? rv.settings.links : [] }); }
+    if (path === "/api/reviews/invite" && m === "GET") { const t = new URL(url).searchParams.get("t"); const inv = rv.invites.find((i) => i.token === t && !i.used); return inv ? json(200, { ok: true, label: inv.label, kind: inv.kind }) : json(404, { ok: false }); }
+    if (path === "/api/reviews/submit" && m === "POST") { const b = JSON.parse(req.postData()); st.rvSubmits = (st.rvSubmits || []).concat([b]); const inv = rv.invites.find((i) => i.token === b.token && !i.used); if (!inv) return json(404, { ok: false }); inv.used = true; rv.items.push({ id: hex(24), kind: inv.kind, label: inv.label, name: b.name, role: b.role, company: b.company, rating: b.rating, text: b.text, status: "pending", createdAt: new Date().toISOString(), sourceLabel: "", sourceUrl: "" }); return json(200, { ok: true }); }
+    if (path.startsWith("/api/admin/reviews")) {
+      st.calls.push({ m, path, consoleHeader: req.headers()["x-console"], body: req.postData() });
+      if (path === "/api/admin/reviews" && m === "GET") return json(200, { ok: true, settings: rv.settings, items: rv.items, invites: rv.invites.filter((i) => !i.used).map((i) => ({ token: i.token, label: i.label, kind: i.kind, createdAt: "2026-12-24T00:00:00Z", expiresAt: "2027-02-22T00:00:00Z", used: false })), stats: { ...sum(), pending: rv.items.filter((i) => i.status === "pending").length, rejected: 0, invitesOpen: rv.invites.filter((i) => !i.used).length } });
+      if (path === "/api/admin/reviews/invite" && m === "POST") { const b = JSON.parse(req.postData()); const made = b.labels.map((label) => { const t = hex(32); rv.invites.push({ token: t, label, kind: b.kind, used: false }); return { token: t, label, kind: b.kind, expiresAt: "2027-02-22T00:00:00Z" }; }); return json(200, { ok: true, invites: made }); }
+      if (path === "/api/admin/reviews/invite/revoke" && m === "POST") { const b = JSON.parse(req.postData()); rv.invites = rv.invites.filter((i) => i.token !== b.token); return json(200, { ok: true }); }
+      if (path === "/api/admin/reviews/decide" && m === "POST") { const b = JSON.parse(req.postData()); const it = rv.items.find((i) => i.id === b.id); if (!it) return json(404, { ok: false }); if (b.action === "delete") rv.items = rv.items.filter((i) => i !== it); else { it.status = b.action === "approve" ? "approved" : b.action === "reject" ? "rejected" : "pending"; if (b.action === "approve") { it.sourceUrl = b.sourceUrl || ""; it.sourceLabel = b.sourceUrl ? (b.sourceLabel || "") : ""; } } return json(200, { ok: true }); }
+      if (path === "/api/admin/reviews/settings" && m === "PUT") { rv.settings = JSON.parse(req.postData()); return json(200, { ok: true, settings: rv.settings }); }
+      return json(404, { ok: false });
+    }
     if (path.startsWith("/api/admin")) {
       st.calls.push({ m, path, consoleHeader: req.headers()["x-console"], body: req.postData() && !String(req.headers()["content-type"]).startsWith("image") ? req.postData() : null });
       if (st.mode === "not-configured") return json(503, { ok: false, error: "access_not_configured" });
@@ -240,7 +257,7 @@ const fullConfig = () => {
     await p.goto(BASE + "/console", { waitUntil: "networkidle" });
     await p.waitForSelector("text=Signed in as ffs.fssoftwares@gmail.com");
     const tabs = await p.locator('nav[aria-label="Console sections"] button').allInnerTexts();
-    check("console: all 8 modules are present", tabs.length === 8, tabs.join(","));
+    check("console: all 9 modules are present", tabs.length === 9, tabs.join(","));
     check("console: Publish is disabled until something changes", await p.getByRole("button", { name: "Publish" }).isDisabled());
 
     await nav(p, "Design studio").click();
@@ -309,7 +326,7 @@ const fullConfig = () => {
     // axe in both themes on every module
     for (const theme of ["dark", "light"]) {
       await p.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
-      for (const m of ["Overview", "Design studio", "Content", "Partners", "Site and contact", "Integrations", "Media library", "Versions"]) {
+      for (const m of ["Overview", "Design studio", "Content", "Partners", "Site and contact", "Integrations", "Media library", "Reviews", "Versions"]) {
         await nav(p, m).click();
         await p.waitForTimeout(150);
         await p.evaluate(AXE);
@@ -338,6 +355,160 @@ const fullConfig = () => {
     await p.getByRole("button", { name: "Save draft" }).click();
     await p.waitForSelector("text=You are signed out");
     check("console: a failed save keeps the edits and offers to sign in again", await p.getByRole("link", { name: /Sign in again/ }).count() === 1 && await p.getByLabel("Message", { exact: true }).inputValue() === "Recovered notice text");
+    await ctx.close();
+  }
+
+  // ---------- J. Reviews: public page, ratings tab, invite form
+  {
+    const seed = (over = {}) => ({ rv: { settings: { pageEnabled: true, tabEnabled: true, links: [{ label: "LinkedIn", url: "https://www.linkedin.com/company/tophcommsystems" }] }, invites: [], items: [
+      { id: "a".repeat(24), kind: "company", label: "Acme", name: "Rina Santos", role: "Operations Manager", company: "Acme Builders", rating: 5, text: "SEEDED TEXT ALPHA: clear scope, steady updates and a clean handover.", status: "approved", createdAt: "2026-12-01T00:00:00Z", sourceLabel: "LinkedIn", sourceUrl: "https://www.linkedin.com/in/example" },
+      { id: "b".repeat(24), kind: "individual", label: "Ben", name: "Ben Cruz", role: "", company: "", rating: 4, text: "SEEDED TEXT BETA: solid delivery and honest advice throughout.", status: "approved", createdAt: "2026-12-02T00:00:00Z", sourceLabel: "", sourceUrl: "" },
+      { id: "c".repeat(24), kind: "company", label: "Hidden", name: "Pending Person", role: "", company: "", rating: 1, text: "PENDING TEXT must never be public on the site.", status: "pending", createdAt: "2026-12-03T00:00:00Z", sourceLabel: "", sourceUrl: "" },
+    ], ...over } });
+
+    // tab and page with approved reviews
+    {
+      const { ctx, st } = await mk(seed()); const p = await ctx.newPage(); const errs = [];
+      p.on("pageerror", (e) => errs.push(e.message));
+      await p.goto(BASE + "/about", { waitUntil: "networkidle" });
+      const tab = p.getByTestId("ratings-tab");
+      await tab.waitFor({ timeout: 5000 });
+      check("reviews: the ratings tab shows the average and count", (await tab.innerText()).includes("4.5") && (await tab.innerText()).includes("(2)"), await tab.innerText());
+      check("reviews: the tab describes itself to screen readers", /Rated 4\.5 out of 5 from 2 reviews/.test(await tab.getAttribute("aria-label")));
+      await tab.click();
+      await p.waitForURL("**/reviews");
+      await p.waitForSelector("text=SEEDED TEXT ALPHA");
+      const body = await text(p);
+      check("reviews: approved reviews are shown with the client's own words", body.includes("SEEDED TEXT ALPHA") && body.includes("SEEDED TEXT BETA") && body.includes("Rina Santos"));
+      check("reviews: pending reviews never reach the public page", !body.includes("PENDING TEXT") && !body.includes("Pending Person"));
+      check("reviews: the tab is hidden on the reviews page itself", await p.getByTestId("ratings-tab").count() === 0);
+      check("reviews: platform links open safely in a new tab", await p.locator('aside a[href="https://www.linkedin.com/company/tophcommsystems"][target="_blank"][rel~="noopener"][rel~="noreferrer"]').count() === 1);
+      check("reviews: an 'also posted on' link appears for approved items that have one", await p.locator('a[href="https://www.linkedin.com/in/example"]').count() === 1);
+      check("reviews: no page errors", errs.length === 0, errs.join(";"));
+      for (const theme of ["dark", "light"]) {
+        await p.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
+        await p.waitForTimeout(600); // let colour transitions settle before measuring contrast
+        await p.evaluate(AXE);
+        const res = await p.evaluate(() => axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "best-practice"] } }).then((r) => r.violations.filter((v) => v.impact !== "minor").map((v) => v.id + ":" + v.nodes[0].target.join(" "))));
+        check(`reviews a11y: /reviews (${theme}) has no violations`, res.length === 0, res.join(" | "));
+      }
+      await ctx.close();
+    }
+    // tab switch off
+    {
+      const { ctx } = await mk(seed({ settings: { pageEnabled: true, tabEnabled: false, links: [] } })); const p = await ctx.newPage();
+      await p.goto(BASE + "/about", { waitUntil: "networkidle" }); await p.waitForTimeout(500);
+      check("reviews: the tab is hidden when the console switch is off", await p.getByTestId("ratings-tab").count() === 0);
+      await p.goto(BASE + "/reviews", { waitUntil: "networkidle" });
+      check("reviews: the page still works with only the tab switched off", (await text(p)).includes("SEEDED TEXT ALPHA"));
+      await ctx.close();
+    }
+    // page switch off
+    {
+      const { ctx } = await mk(seed({ settings: { pageEnabled: false, tabEnabled: true, links: [] } })); const p = await ctx.newPage();
+      await p.goto(BASE + "/reviews", { waitUntil: "networkidle" });
+      const body = await text(p);
+      check("reviews: with the page switched off, no review text is shown", !body.includes("SEEDED TEXT") && body.includes("Reviews are not shown right now"));
+      check("reviews: with the page switched off, the tab is hidden too", await p.getByTestId("ratings-tab").count() === 0);
+      await ctx.close();
+    }
+    // no approved reviews yet: no tab, honest empty state
+    {
+      const { ctx } = await mk({ rv: { settings: { pageEnabled: true, tabEnabled: true, links: [] }, items: [], invites: [] } }); const p = await ctx.newPage();
+      await p.goto(BASE + "/", { waitUntil: "networkidle" }); await p.waitForTimeout(500);
+      check("reviews: no tab is shown before the first approved review", await p.getByTestId("ratings-tab").count() === 0);
+      await p.goto(BASE + "/reviews", { waitUntil: "networkidle" });
+      check("reviews: the empty state is honest and invents nothing", (await text(p)).includes("The first reviews are on their way") && !/\b[1-5]\.\d out of 5/.test(await text(p)));
+      await ctx.close();
+    }
+    // invite form
+    {
+      const tok = "ab".repeat(16);
+      const { ctx, st } = await mk({ rv: { settings: { pageEnabled: true, tabEnabled: true, links: [] }, items: [], invites: [{ token: tok, label: "Delta Corp", kind: "company", used: false }] } });
+      const p = await ctx.newPage();
+      await p.goto(BASE + "/review?t=" + "0".repeat(32), { waitUntil: "networkidle" });
+      check("review form: an unknown link is refused with a clear message", (await text(p)).includes("This review link is not valid"));
+      await p.goto(BASE + "/review?t=" + tok, { waitUntil: "networkidle" });
+      await p.waitForSelector("text=Reviewing as");
+      check("review form: a valid link names who is reviewing", (await text(p)).includes("Delta Corp"));
+      check("review form: the page is noindex", (await p.locator('meta[name="robots"]').getAttribute("content") || "").includes("noindex"));
+      check("review form: the company is prefilled from the invite", await p.getByLabel("Company (optional)").inputValue() === "Delta Corp");
+      await p.getByRole("button", { name: "Send review" }).click();
+      check("review form: an empty form shows what is missing", (await text(p)).includes("Please choose a star rating") && (await text(p)).includes("Please enter your name") && !st.rvSubmits);
+      await p.getByLabel("Your name").fill("Dana Reyes");
+      await p.getByRole("radio", { name: /5 stars/ }).click();
+      await p.getByLabel("Your review").fill("Short");
+      await p.getByRole("button", { name: "Send review" }).click();
+      check("review form: a too-short review is rejected before sending", (await text(p)).includes("at least 20 characters") && !st.rvSubmits);
+      await p.getByLabel("Your review").fill("They delivered on time and explained every decision clearly.");
+      await p.getByRole("button", { name: "Send review" }).click();
+      check("review form: consent is required", (await text(p)).includes("Please agree to publish your review") && !st.rvSubmits);
+      await p.getByRole("checkbox").check();
+      await p.getByRole("button", { name: "Send review" }).click();
+      await p.waitForSelector("text=Review received", { timeout: 8000 });
+      const sent = st.rvSubmits && st.rvSubmits[0];
+      check("review form: the submission carries token, rating, text, consent and Turnstile token", !!sent && sent.token === tok && sent.rating === 5 && sent.consent === true && sent.text.startsWith("They delivered") && typeof sent.turnstileToken === "string");
+      check("review form: the thank-you says it awaits approval", (await text(p)).includes("once our team approves it"));
+      await p.goto(BASE + "/reviews", { waitUntil: "networkidle" });
+      check("review form: a submitted review is not public before approval", !(await text(p)).includes("They delivered on time"));
+      await p.goto(BASE + "/review?t=" + tok, { waitUntil: "networkidle" });
+      check("review form: the link works only once", (await text(p)).includes("This review link is not valid"));
+      await ctx.close();
+    }
+  }
+
+  // ---------- K. Reviews in the console
+  {
+    const { ctx, st } = await mk({ published: blank(), rv: { settings: { pageEnabled: true, tabEnabled: true, links: [] }, invites: [], items: [
+      { id: "d".repeat(24), kind: "company", label: "Echo", name: "Ines Lopez", role: "Director", company: "Echo Ltd", rating: 5, text: "QUEUE TEXT: this is waiting for a decision.", status: "pending", createdAt: "2026-12-10T00:00:00Z", sourceLabel: "", sourceUrl: "" },
+    ] } });
+    const p = await ctx.newPage(); const errs = [];
+    p.on("pageerror", (e) => errs.push(e.message));
+    await p.goto(BASE + "/console", { waitUntil: "networkidle" });
+    await p.waitForSelector("text=Client ratings");
+    check("console reviews: the Overview shows a ratings strip with the waiting count", (await p.getByTestId("ratings-summary").innerText()).includes("1 waiting for approval"));
+    await nav(p, "Reviews").click();
+    await p.waitForSelector("text=Ask for reviews");
+    check("console reviews: wording cannot be edited, only decided on", await p.locator("textarea").count() === 1 && (await text(p)).includes("QUEUE TEXT"));
+    // invites
+    await p.getByLabel("Names").fill("Alpha Corp\nBeta Ltd\n\n  Gamma Inc  ");
+    await p.getByRole("button", { name: /Create 3 links/ }).click();
+    await p.locator("p.font-mono").first().waitFor();
+    const links = await p.locator("p.font-mono").allInnerTexts();
+    check("console reviews: one single-use link per name, blank lines ignored", links.length === 3 && links.every((l) => /\/review\?t=[a-f0-9]{32}$/.test(l)) && new Set(links).size === 3, links.join(" "));
+    const inv = st.calls.find((c) => c.path === "/api/admin/reviews/invite");
+    check("console reviews: invites are sent as a console write", inv && inv.consoleHeader === "1" && JSON.parse(inv.body).labels.length === 3 && JSON.parse(inv.body).kind === "company");
+    // approve with a source link
+    await p.getByLabel("Also posted on (optional)").fill("LinkedIn");
+    await p.getByLabel("Link to that post (optional)").fill("https://www.linkedin.com/in/ines");
+    await p.getByRole("button", { name: "Approve the review from Ines Lopez" }).click();
+    await p.waitForSelector("text=Approved. It is live within a minute.");
+    const dec = st.calls.filter((c) => c.path === "/api/admin/reviews/decide").pop();
+    check("console reviews: approval sends the source link and label", dec && JSON.parse(dec.body).action === "approve" && JSON.parse(dec.body).sourceUrl === "https://www.linkedin.com/in/ines");
+    check("console reviews: the strip now reports the approved rating", (await p.getByTestId("ratings-summary").first().innerText()).includes("5.0 out of 5 from 1 approved review"));
+    // switches are live and immediate
+    await p.getByLabel("Show the small ratings tab").uncheck();
+    await p.waitForSelector("text=Reviews setting saved and live.");
+    check("console reviews: the ratings tab switch saves immediately", st.rv.settings.tabEnabled === false && st.rv.settings.pageEnabled === true);
+    await p.getByLabel("Show the reviews page").uncheck();
+    await p.waitForTimeout(400);
+    check("console reviews: the page switch saves immediately", st.rv.settings.pageEnabled === false);
+    // platform links
+    await p.getByRole("button", { name: "Add a link" }).click();
+    await p.getByLabel("Label", { exact: true }).fill("Jobstreet");
+    await p.getByLabel("Address").fill("https://www.jobstreet.com.ph/companies/example");
+    await p.getByRole("button", { name: "Save links" }).click();
+    await p.waitForSelector("text=Links saved and live.");
+    check("console reviews: platform links are saved", st.rv.settings.links.length === 1 && st.rv.settings.links[0].label === "Jobstreet");
+    // take down and delete
+    p.on("dialog", (d) => d.accept());
+    await p.getByRole("button", { name: "Take down the review from Ines Lopez" }).click();
+    await p.getByRole("button", { name: "Approve the review from Ines Lopez" }).waitFor();
+    check("console reviews: a taken-down review is no longer approved", st.rv.items[0].status === "pending");
+    await p.getByRole("button", { name: "Delete the review from Ines Lopez" }).click();
+    await p.waitForTimeout(500);
+    check("console reviews: delete removes the review", st.rv.items.length === 0);
+    check("console reviews: no page errors", errs.length === 0, errs.join(";"));
     await ctx.close();
   }
 

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { handleApi } from "./admin";
+import { rateLimited, verifyTurnstile } from "./guards";
 import type { AccessEnv } from "./jwt";
 
 // Workers disallow eval; skip zod's JIT probe entirely.
@@ -102,36 +103,6 @@ function json(body: unknown, status: number, origin: string | null, env: Env, ex
     status,
     headers: { ...SECURITY_HEADERS, ...corsHeaders(origin, env), ...extra },
   });
-}
-
-async function sha256Hex(input: string): Promise<string> {
-  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input));
-  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-
-/** Fixed-window per-IP limiter using hashed IPs (no raw IPs stored). */
-async function rateLimited(ip: string, env: Env): Promise<boolean> {
-  const limit = Number(env.RATE_LIMIT_PER_HOUR) || 5;
-  const hour = Math.floor(Date.now() / 3_600_000);
-  const key = `rl:${hour}:${(await sha256Hex(env.IP_HASH_SALT + ip)).slice(0, 32)}`;
-  const current = Number((await env.FORMS_KV.get(key)) ?? "0");
-  if (current >= limit) return true;
-  await env.FORMS_KV.put(key, String(current + 1), { expirationTtl: 3700 });
-  return false;
-}
-
-async function verifyTurnstile(token: string, ip: string, env: Env): Promise<boolean> {
-  const body = new FormData();
-  body.append("secret", env.TURNSTILE_SECRET);
-  body.append("response", token);
-  body.append("remoteip", ip);
-  try {
-    const res = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", { method: "POST", body });
-    const out = (await res.json()) as { success?: boolean };
-    return out.success === true;
-  } catch {
-    return false;
-  }
 }
 
 const esc = (s: string) =>

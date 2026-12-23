@@ -78,6 +78,7 @@ export const FOOTER_GROUPS = [
       { label: "Team", to: "/team" },
       { label: "Projects", to: "/projects" },
       { label: "Insights", to: "/insights" },
+      { label: "Client reviews", to: "/reviews" },
       { label: "Contact", to: "/contact" },
     ],
   },

@@ -15,11 +15,21 @@
  * Storage: the same KV namespace as the forms. Data is public site content only. No secrets.
  */
 import { authenticate, type AccessEnv } from "./jwt";
+import { audit, readJson } from "./guards";
+import { handleReviewsAdmin, handleReviewsPublic } from "./reviews";
 import { DEFAULT_CONFIG, cleanText, sanitizeConfig, type SiteConfig } from "../../../shared/site-config";
 
 export interface ApiEnv extends AccessEnv {
   ALLOWED_ORIGINS: string;
   FORMS_KV: KVNamespace;
+  // Used by the reviews API (public submit and notification). Optional here so existing callers keep compiling.
+  TURNSTILE_SECRET?: string;
+  IP_HASH_SALT?: string;
+  RATE_LIMIT_PER_HOUR?: string;
+  MIN_FILL_MS?: string;
+  MAIL_FROM?: string;
+  MAIL_TO?: string;
+  RESEND_API_KEY?: string;
 }
 
 const MAX_IMAGE_BYTES = 1_500_000;
@@ -48,28 +58,8 @@ export function sniffImage(b: Uint8Array): "image/png" | "image/jpeg" | "image/w
   return null;
 }
 
-async function readJson<T>(key: string, env: ApiEnv): Promise<T | null> {
-  const raw = await env.FORMS_KV.get(key);
-  if (!raw) return null;
-  try {
-    return JSON.parse(raw) as T;
-  } catch {
-    return null;
-  }
-}
-
 interface HistoryEntry { version: number; at: string; by: string }
 interface AuditEntry { at: string; by: string; action: string; detail: string }
-const MAX_AUDIT = 100;
-
-/** Append-only activity log (newest first). Best effort: a failed log write never blocks the change itself. */
-async function audit(env: ApiEnv, by: string, action: string, detail = ""): Promise<void> {
-  try {
-    const log = (await readJson<AuditEntry[]>("cfg:audit", env)) ?? [];
-    log.unshift({ at: new Date().toISOString(), by: cleanText(by, 120), action, detail: cleanText(detail, 160) });
-    await env.FORMS_KV.put("cfg:audit", JSON.stringify(log.slice(0, MAX_AUDIT)));
-  } catch { /* ignore */ }
-}
 
 async function publishedConfig(env: ApiEnv): Promise<SiteConfig> {
   const raw = await readJson<unknown>("cfg:published", env);
@@ -118,6 +108,8 @@ export async function handleApi(request: Request, env: ApiEnv): Promise<Response
 
   const pub = await handlePublic(request, url, env);
   if (pub) return pub;
+  const reviews = await handleReviewsPublic(request, url, env);
+  if (reviews) return reviews;
 
   if (request.method === "OPTIONS" && (url.pathname === "/api/config" || url.pathname.startsWith("/api/media/"))) {
     return new Response(null, { status: 204, headers: { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, OPTIONS", "Access-Control-Max-Age": "600" } });
@@ -226,6 +218,9 @@ export async function handleApi(request: Request, env: ApiEnv): Promise<Response
     await audit(env, me, "image_deleted", del[1]);
     return reply({ ok: true }, 200, cors);
   }
+
+  const reviewsAdmin = await handleReviewsAdmin(request, url, env, me, cors);
+  if (reviewsAdmin) return reviewsAdmin;
 
   return reply({ ok: false, error: "not_found" }, 404, cors);
 }

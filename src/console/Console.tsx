@@ -14,10 +14,11 @@ import { PartnersModule } from "./PartnersModule";
 import { SiteModule } from "./SiteModule";
 import { IntegrationsModule } from "./IntegrationsModule";
 import { MediaModule } from "./MediaModule";
+import { RatingsStrip, ReviewsModule } from "./ReviewsModule";
 import { VersionsModule } from "./VersionsModule";
 import { Card, Panel } from "./ui";
 
-type ModuleId = "overview" | "design" | "content" | "partners" | "site" | "integrations" | "media" | "versions";
+type ModuleId = "overview" | "design" | "content" | "partners" | "site" | "integrations" | "media" | "reviews" | "versions";
 const BACKUP_KEY = "tophcomm-console-unsaved";
 const MODULES: { id: ModuleId; label: string }[] = [
   { id: "overview", label: "Overview" },
@@ -27,6 +28,7 @@ const MODULES: { id: ModuleId; label: string }[] = [
   { id: "site", label: "Site and contact" },
   { id: "integrations", label: "Integrations" },
   { id: "media", label: "Media library" },
+  { id: "reviews", label: "Reviews" },
   { id: "versions", label: "Versions" },
 ];
 
@@ -251,6 +253,7 @@ function Workspace({ initial }: { initial: ConsoleState }) {
           {module === "site" && <SiteModule />}
           {module === "integrations" && <IntegrationsModule />}
           {module === "media" && <MediaModule />}
+          {module === "reviews" && <ReviewsModule />}
           {module === "versions" && <VersionsModule history={history} activity={activity} draft={draft} onImport={importConfig} onRollback={doRollback} busy={busy} />}
         </main>
       </div>
@@ -267,6 +270,7 @@ function Overview({ issues, published, draft, unpublished, go }: { issues: Issue
     { id: "site", title: "Site and contact", text: "Legal name, emails, phone, address and social links." },
     { id: "integrations", title: "Integrations", text: "Turnstile, booking and analytics identifiers." },
     { id: "media", title: "Media library", text: "Upload and manage logos and photos." },
+    { id: "reviews", title: "Reviews", text: "Invite clients, approve what they write, and switch the page and rating tab." },
   ];
   return (
     <Panel title="Overview" lead={published.version ? `Live: version ${published.version}, published ${new Date(published.updatedAt).toLocaleString()}.` : "Nothing published from the console yet. The site shows its built-in content."}>
@@ -279,6 +283,7 @@ function Overview({ issues, published, draft, unpublished, go }: { issues: Issue
           </ul>
         </Card>
       )}
+      <RatingsStrip onOpen={() => go("reviews")} />
       <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {tiles.map((t) => (
           <li key={t.id}>

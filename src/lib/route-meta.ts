@@ -22,6 +22,7 @@ const STATIC: RouteMeta[] = [
   { path: "/projects", title: "Projects", description: "How Tophcomm Systems and FS Softwares run engagements, and how to request references under NDA." },
   { path: "/team", title: "Team", description: "Meet the leadership behind Tophcomm Systems and FS Softwares, and the credentials that guide how we deliver." },
   { path: "/insights", title: "Insights", description: "Practical articles on ERP selection, secure web architecture and telecom rollout delivery from Tophcomm Systems and FS Softwares." },
+  { path: "/reviews", title: "Client reviews", description: "What clients say about working with Tophcomm Systems and FS Softwares. Every review is written by the client and approved before it is shown." },
   { path: "/contact", title: "Contact", description: "Contact Tophcomm Systems and FS Softwares. Send a message, book a call or request a quote. We respond within one business day." },
   { path: "/get-quote", title: "Get a quote", description: "Request a tailored quote for Tophcomm Systems services or FS Softwares products in five short steps." },
   { path: "/downloads", title: "Downloads", description: "Download the Tophcomm Systems Windows installer in web-based or standalone editions, with SHA-256 checksums for verification." },

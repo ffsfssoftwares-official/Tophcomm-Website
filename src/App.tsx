@@ -22,6 +22,8 @@ const Security = lazy(() => import("@/pages/Security"));
 const Privacy = lazy(() => import("@/pages/Privacy"));
 const Terms = lazy(() => import("@/pages/Terms"));
 const Cookies = lazy(() => import("@/pages/Cookies"));
+const Reviews = lazy(() => import("@/pages/Reviews"));
+const ReviewSubmit = lazy(() => import("@/pages/ReviewSubmit"));
 const DesignLab = lazy(() => import("@/pages/DesignLab"));
 const NotFound = lazy(() => import("@/pages/NotFound"));
 const Console = lazy(() => import("@/console/Console"));
@@ -50,6 +52,8 @@ export default function App() {
         <Route path="privacy" element={<Privacy />} />
         <Route path="terms" element={<Terms />} />
         <Route path="cookies" element={<Cookies />} />
+        <Route path="reviews" element={<Reviews />} />
+        <Route path="review" element={<ReviewSubmit />} />
         <Route path="design-lab" element={<DesignLab />} />
         <Route path="*" element={<NotFound />} />
       </Route>
