@@ -185,7 +185,7 @@ export default {
       return new Response(null, { status: 204, headers: corsHeaders(origin, env) });
     }
     if (url.pathname === "/health") {
-      return json({ ok: true }, 200, origin, env);
+      return json({ ok: true, mail: Boolean(env.RESEND_API_KEY) }, 200, origin, env);
     }
     if (request.method !== "POST" || url.pathname !== "/submit") {
       return json({ ok: false }, 404, origin, env);

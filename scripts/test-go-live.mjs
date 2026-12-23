@@ -94,5 +94,25 @@ check("only non-secret state, git-ignore, the log and the public next-steps list
 check("Cloudflare token env var is removed after the bootstrap and before wrangler", /Remove-Item Env:CLOUDFLARE_API_TOKEN/.test(ps));
 check("the Turnstile and Resend secrets are never echoed", !/Write-(Host|Info|Ok|Warn2|Bad)[^\n]*\$(ts|rk|secrets\[|script:ResendKey|script:CfToken)/.test(ps));
 check("git add -A happens only after .gitignore covers logs, state and config", /go-live-logs\//.test(ps) && /\.go-live-state\.json/.test(ps) && /go-live\.config\.json/.test(ps));
+
+// ---- FIX-FORM.bat (the dedicated contact-form fix) and the launcher's argument mapping
+const fixBat = readFileSync("FIX-FORM.bat", "latin1");
+const fixIdx = fixBat.indexOf(MARK + "\r\n");
+check("FIX-FORM.bat is ASCII only, CRLF only, with exactly one marker", !/[^\x00-\x7F]/.test(fixBat) && !/(^|[^\r])\n/.test(fixBat) && fixIdx > 0 && fixBat.indexOf(MARK, fixIdx + 1) === -1);
+check("the PowerShell inside FIX-FORM.bat is identical to go-live/go-live.ps1", fixBat.slice(fixIdx + MARK.length + 2).replace(/\r\n/g, "\n") === ps.replace(/\r\n/g, "\n"));
+const fixCmd = fixBat.slice(0, fixIdx).split("\r\n").find((l) => l.startsWith("powershell "));
+check("FIX-FORM.bat forces -FixForm and stays under cmd's line limit", !!fixCmd && /\$h\['FixForm'\]=\$true;/.test(fixCmd) && fixCmd.length < 4000);
+check("both launchers pass -From and -Only <value> through as values (a bare -Only would break the phase list)", [cmdLine, fixCmd].every((l) => l && /\$n -eq 'From' -or \$n -eq 'Only'/.test(l) && /\$h\[\$n\]=\$a\[\$k\]/.test(l)));
+check("FIX-FORM.bat exits before the embedded script and never echoes a key", /exit \/b %RC%\r\n$/.test(fixBat.slice(0, fixIdx)) && !/echo[^\r]*re_[A-Za-z0-9]{10}/.test(fixBat.slice(0, fixIdx)));
+check("-FixForm runs Invoke-FixForm instead of the phase loop", /\[switch\]\$FixForm/.test(ps) && /if \(\$FixForm\) \{ Invoke-FixForm \} else \{/.test(ps));
+check("the form fix requires a Resend key (Enter does not skip; three bad tries stop)", /Ensure-ResendKey -Required/.test(ps) && /\[switch\]\$Required/.test(ps) && /if \(\$Required\) \{ Stop-GoLive 'No valid Resend key/.test(ps));
+const fixBody = ps.slice(ps.indexOf("function Invoke-FixForm"), ps.indexOf("# ================================================================== MAIN"));
+check("the form fix sets ONLY RESEND_API_KEY on the Worker and does not rotate other secrets", /RESEND_API_KEY = \$script:ResendKey/.test(fixBody) && !/TURNSTILE_SECRET|IP_HASH_SALT|Get-TurnstileSecret/.test(fixBody));
+check("the form fix runs the Resend domain and DNS step, deploys, then confirms /health reports mail true", /Phase-Email/.test(fixBody) && /wrangler','deploy/.test(fixBody) && /\/health/.test(fixBody) && /\.mail -eq \$true/.test(fixBody));
+check("the form fix tells the user how to test and to swap in a sending-only key later", /NOW TEST IT/.test(fixBody) && /Sending access/.test(fixBody));
+check("Stop-GoLive names the right batch file for each mode", /if \(\$FixForm\) \{ Write-Host '  Fix that, then run FIX-FORM\.bat again\./.test(ps));
+const workerSrc = readFileSync("workers/contact-form/src/index.ts", "utf8");
+check("the Worker /health reports only a boolean for the mail key, never the key", /mail: Boolean\(env\.RESEND_API_KEY\)/.test(workerSrc) && !/mail: env\.RESEND_API_KEY/.test(workerSrc));
+
 console.log(fails ? `\n${fails} go-live check(s) FAILED` : "\nGo-live static checks passed");
 process.exit(fails ? 1 : 0);

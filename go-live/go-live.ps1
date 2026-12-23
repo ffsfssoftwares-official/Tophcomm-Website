@@ -16,7 +16,8 @@ param(
   [string]$From = '',
   [string]$Only = '',
   [switch]$Force,
-  [switch]$CspReportOnly
+  [switch]$CspReportOnly,
+  [switch]$FixForm
 )
 
 $ErrorActionPreference = 'Stop'
@@ -82,7 +83,7 @@ function Stop-GoLive([string]$m, [string]$fix) {
   Write-Host ''
   Write-Bad $m
   if ($fix) { Write-Host "  What to do: $fix" -ForegroundColor Yellow }
-  Write-Host '  Fix that, then run GO-LIVE.bat again. It resumes where it stopped.' -ForegroundColor Yellow
+  if ($FixForm) { Write-Host '  Fix that, then run FIX-FORM.bat again.' -ForegroundColor Yellow } else { Write-Host '  Fix that, then run GO-LIVE.bat again. It resumes where it stopped.' -ForegroundColor Yellow }
   throw 'GOLIVE_STOP'
 }
 
@@ -552,14 +553,23 @@ function Ensure-CfToken([switch]$Soft) {
 }
 function Ensure-ResendKey {
   # Asks ONCE. Enter skips it (then neither the email phase nor the Worker phase asks again in this run).
-  if ($script:ResendKey -or $script:ResendSkipped) { return }
+  # With -Required (the form fix) a key is mandatory: Enter does not skip, and three bad tries stop the run.
+  param([switch]$Required)
+  if ($script:ResendKey) { return }
+  if ($script:ResendSkipped -and -not $Required) { return }
+  $script:ResendSkipped = $false
   for ($try = 1; $try -le 3; $try++) {
     $raw = Ask-Secret 'Resend API key (starts with re_)' 'GOLIVE_RESEND_KEY'
     $k = ("$raw").Trim().Trim('"').Trim([char]39) -replace '\s', ''
-    if (-not $k) { $script:ResendSkipped = $true; return }
+    if (-not $k) {
+      if (-not $Required) { $script:ResendSkipped = $true; return }
+      Write-Bad 'This fix needs the Resend key. Create one at resend.com > API Keys > Create API Key > Full access, copy it, and paste it here.'
+      continue
+    }
     if ($k -match '^re_[A-Za-z0-9_]{16,}$') { $script:ResendKey = $k; Write-Ok 'Resend key accepted'; return }
     Write-Bad 'That is not a Resend key. Resend keys start with re_ . (A Cloudflare token or an Account ID does not belong here.)'
   }
+  if ($Required) { Stop-GoLive 'No valid Resend key was entered.' 'Create the key at resend.com > API Keys > Create API Key > Full access, then run FIX-FORM.bat again.' }
   $script:ResendSkipped = $true
 }
 function Get-TurnstileSecret {
@@ -1310,6 +1320,71 @@ function Collect-Secrets {
   if ($needResend) { Ensure-ResendKey }
 }
 
+# ================================================================== FORM FIX (FIX-FORM.bat)
+function Invoke-FixForm {
+  Write-Phase 'FIX' 'Fix the website contact form'
+  Write-Host '  The form fails because the Worker has no Resend key, so it cannot send the email.'
+  Write-Host '  This adds your domain to Resend, creates its DNS records, redeploys the Worker, sets the key on it, and checks the result.'
+  Write-Host '  It does not touch the website, GitHub or the domain settings.'
+  if ($Plan) { Write-PlanLine 'ask for the Resend key and Cloudflare token; run the email phase; wrangler deploy; set RESEND_API_KEY; check /health reports mail true'; return }
+  $toml = Join-Path $Root 'workers/contact-form/wrangler.toml'
+  if (-not (Test-Path -LiteralPath $toml)) { Stop-GoLive 'The Worker folder was not found.' 'Run FIX-FORM.bat from inside the unzipped project folder.' }
+  if ((Get-Content -LiteralPath $toml -Raw) -match 'REPLACE_WITH_KV_NAMESPACE_ID') { Stop-GoLive 'wrangler.toml still has the KV placeholder.' 'Run GO-LIVE.bat first so the Cloudflare setup phase finishes.' }
+  Write-Host ''
+  Write-Host '  Two keys, typed once and never shown or saved:' -ForegroundColor Yellow
+  Write-Host '   - Resend API key (starts with re_): resend.com > API Keys > Create API Key > Full access.'
+  Write-Host '   - Cloudflare API token: My Profile > API Tokens > your token. If you did not copy it, press Roll and copy the new value.'
+  Write-Host ''
+  Write-Host '  First, sign in to Wrangler now, while you are at the keyboard:' -ForegroundColor Yellow
+  $wdir = Join-Path $Root 'workers/contact-form'
+  Push-Location $wdir
+  try {
+    if (-not (Test-Path -LiteralPath (Join-Path $wdir 'node_modules/.bin'))) {
+      Must 'npm ci (Worker)' (Invoke-Native 'npm' @('ci','--no-audit','--no-fund')) 'Check your internet connection.'
+    }
+    if (-not (Ensure-WranglerLogin)) { Stop-GoLive 'Wrangler sign-in did not finish.' 'Run FIX-FORM.bat again. When the browser tab opens, click Allow within two minutes.' }
+  } finally { Pop-Location }
+  Ensure-ResendKey -Required
+  [void](Ensure-CfToken)
+  $script:ResendSkipped = $false
+
+  # 1. domain and DNS records at Resend, waits for verification
+  Phase-Email
+  if (-not $script:ResendKey) { Stop-GoLive 'No Resend key is available.' 'Run FIX-FORM.bat again and paste the key.' }
+
+  # 2. redeploy the Worker (ships the mail check) and set ONLY the mail key
+  Push-Location $wdir
+  try {
+    Must 'Worker deploy' (Invoke-Native 'npx' @('wrangler','deploy')) 'If it names a route or zone problem, run GO-LIVE.bat -From cloudflare.'
+    Write-Ok 'Worker deployed'
+    $json = ConvertTo-Json -InputObject @{ RESEND_API_KEY = $script:ResendKey } -Compress
+    $r = Invoke-Native 'npx' @('wrangler','secret','bulk') -Quiet -StdIn $json
+    if ($r.Code -ne 0) { Stop-GoLive 'Setting the mail key on the Worker failed.' 'Set it by hand: cd workers\contact-form ; npx wrangler secret put RESEND_API_KEY' }
+    Write-Ok 'Mail key set on the Worker (not shown)'
+  } finally { Pop-Location }
+
+  # 3. confirm the Worker now reports a mail key
+  Write-Info "Checking $FormsBase/health ..."
+  $mail = $false
+  for ($i = 0; $i -lt 10 -and -not $mail; $i++) {
+    try {
+      $x = Invoke-WebRequest -Uri "$FormsBase/health" -UseBasicParsing -TimeoutSec 15
+      $o = ConvertFrom-Json -InputObject $x.Content
+      if ($o.mail -eq $true) { $mail = $true }
+    } catch { }
+    if (-not $mail) { Start-Sleep -Seconds 6 }
+  }
+  if ($mail) { Write-Ok 'The Worker reports that a mail key is set' } else { Write-Warn2 'The Worker did not report a mail key yet. Wait a minute and open the health address in a browser: it should show mail true.' }
+  Write-Host ''
+  Write-Host '  NOW TEST IT:' -ForegroundColor Green
+  Write-Host '   1. Open https://tophcomm.systems/contact and send yourself a test message.'
+  Write-Host '   2. It goes from forms@tophcomm.systems to sales@tophcomm.systems, which forwards to your Gmail. Check the Spam folder too.'
+  Write-Host '   3. If the page still says it could not send, copy the lines above (check that no key is in them) and send them to me.'
+  Write-Host ''
+  Write-Host '  Tidy-up for later: once it works, create a second Resend key limited to Sending access for tophcomm.systems,'
+  Write-Host '  set it with: cd workers\contact-form ; npx wrangler secret put RESEND_API_KEY   then delete the Full access key in Resend.'
+}
+
 # ================================================================== MAIN
 $map = @{
   preflight = ${function:Phase-Preflight}; verify = ${function:Phase-Verify}; inputs = ${function:Phase-Inputs}
@@ -1326,10 +1401,12 @@ try {
   foreach ($onlyName in @($Only -split '[,; ]+' | Where-Object { $_ })) {
     if ($Phases -notcontains $onlyName) { Stop-GoLive "Unknown phase '$onlyName'." ("Use one of: " + ($Phases -join ', ')) }
   }
-  Show-Board
-  Collect-Secrets
-  foreach ($p in $Phases) {
-    if ($p -eq 'inputs' -or (Should-Run $p)) { & $map[$p] } else { Skip-Note $p }
+  if ($FixForm) { Invoke-FixForm } else {
+    Show-Board
+    Collect-Secrets
+    foreach ($p in $Phases) {
+      if ($p -eq 'inputs' -or (Should-Run $p)) { & $map[$p] } else { Skip-Note $p }
+    }
   }
 } catch {
   if ($_.Exception.Message -ne 'GOLIVE_STOP') { Write-Host ''; Write-Bad ("Unexpected error: " + $_.Exception.Message); Write-Host '  Send me this window text (the log is in go-live-logs) and I will fix it.' -ForegroundColor Yellow }
