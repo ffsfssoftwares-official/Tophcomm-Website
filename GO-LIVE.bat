@@ -70,6 +70,7 @@ $ConfigFile  = Join-Path $Root 'go-live.config.json'
 $LogDir      = Join-Path $Root 'go-live-logs'
 $script:CfToken = ''
 $script:ResendKey = ''
+$script:ResendSkipped = $false
 $script:Results = New-Object System.Collections.ArrayList
 
 if (-not (Test-Path -LiteralPath (Join-Path $Root 'package.json'))) {
@@ -558,6 +559,49 @@ function Test-CfToken([string]$accountId) {
   }
   return [pscustomobject]@{ ok = $false; err = $err }
 }
+function Ensure-CfToken([switch]$Soft) {
+  # Asks ONCE (hidden), tidies the paste, checks it with Cloudflare, keeps it in memory for every later phase.
+  if ($script:CfToken) { return $true }
+  $accountId = Get-State 'accountId'
+  for ($try = 1; $try -le 3; $try++) {
+    $raw = Ask-Secret 'Cloudflare API token' 'GOLIVE_CF_TOKEN'
+    $tok = ("$raw").Trim().Trim('"').Trim([char]39) -replace '^Bearer\s+', '' -replace '\s', ''
+    if (-not $tok) {
+      if ($Soft) { return $false }
+      Stop-GoLive 'A Cloudflare API token is needed for the next steps.' 'Run GO-LIVE.bat again and paste it (My Profile > API Tokens; press Roll on the token for a new value).'
+    }
+    if ($tok.Length -lt 30 -or $tok -notmatch '^[A-Za-z0-9_-]+$') { Write-Bad "What was pasted is $($tok.Length) characters. A Cloudflare API token is 40 or more characters of letters, digits, - and _."; continue }
+    $script:CfToken = $tok
+    $t = Test-CfToken $accountId
+    if ($t.ok) { Write-Ok 'Cloudflare token accepted'; return $true }
+    Write-Bad "Cloudflare did not accept that token ($($tok.Length) characters). Cloudflare said: $($t.err)"
+    $script:CfToken = ''
+  }
+  if ($Soft) { return $false }
+  Stop-GoLive 'Cloudflare did not accept the API token.' 'Open My Profile > API Tokens > your token > Roll, copy the new value straight away, and run GO-LIVE.bat again.'
+}
+function Ensure-ResendKey {
+  # Asks ONCE. Enter skips it (then neither the email phase nor the Worker phase asks again in this run).
+  if ($script:ResendKey -or $script:ResendSkipped) { return }
+  for ($try = 1; $try -le 3; $try++) {
+    $raw = Ask-Secret 'Resend API key (starts with re_)' 'GOLIVE_RESEND_KEY'
+    $k = ("$raw").Trim().Trim('"').Trim([char]39) -replace '\s', ''
+    if (-not $k) { $script:ResendSkipped = $true; return }
+    if ($k -match '^re_[A-Za-z0-9_]{16,}$') { $script:ResendKey = $k; Write-Ok 'Resend key accepted'; return }
+    Write-Bad 'That is not a Resend key. Resend keys start with re_ . (A Cloudflare token or an Account ID does not belong here.)'
+  }
+  $script:ResendSkipped = $true
+}
+function Get-TurnstileSecret {
+  # Rotates the Turnstile widget secret through the API and returns the new one, in memory only (never printed).
+  # The previous secret stays valid for two hours, so nothing breaks if a later step has to be repeated.
+  $acct = Get-State 'accountId'; $site = Get-State 'turnstileSiteKey'
+  if (-not $acct -or -not $site) { return '' }
+  if (-not $script:CfToken) { if ($Yes) { return '' }; if (-not (Ensure-CfToken -Soft)) { return '' } }
+  $r = Cf 'POST' "/accounts/$acct/challenges/widgets/$site/rotate_secret" @{ invalidate_immediately = $false } -AllowFail
+  if ($r -and $r.secret) { return "$($r.secret)" }
+  return ''
+}
 function Test-CfPermissions([string]$zoneId, [string]$accountId) {
   # Read-only probes, one per permission the setup needs, so a missing one is named BEFORE the bootstrap fails halfway.
   # Advisory: an answer that is not clearly "no permission" is reported as unchecked, never as missing.
@@ -804,9 +848,9 @@ function Phase-Email {
     Write-Ok 'DMARC record added (p=none, reports to security@)'
   } else { Write-Ok 'DMARC record already present' }
 
-  if (-not $script:ResendKey) {
+  if (-not $script:ResendKey -and -not $script:ResendSkipped) {
     Write-Info 'Resend sends the website form emails (runbook step E1). Create a FULL ACCESS key so this script can add the domain; paste it here.'
-    $script:ResendKey = Ask-Secret 'Resend API key' 'GOLIVE_RESEND_KEY'
+    Ensure-ResendKey
   }
   if (-not $script:ResendKey) { Write-Warn2 'No Resend key: the website forms will NOT be able to email you until you add one (runbook step E1).'; Mark-Done 'email'; return }
 
@@ -884,7 +928,7 @@ function Phase-Headers {
 
 function Phase-Worker {
   Write-Phase 8 'Forms and console Worker'
-  if ($Plan) { Write-PlanLine 'npm ci in workers/contact-form; wrangler login; wrangler deploy; set TURNSTILE_SECRET, RESEND_API_KEY, IP_HASH_SALT'; return }
+  if ($Plan) { Write-PlanLine 'npm ci in workers/contact-form; wrangler login; wrangler deploy; create the Turnstile secret by API; set TURNSTILE_SECRET, RESEND_API_KEY, IP_HASH_SALT'; return }
   $toml = Join-Path $Root 'workers/contact-form/wrangler.toml'
   if ((Get-Content -LiteralPath $toml -Raw) -match 'REPLACE_WITH_KV_NAMESPACE_ID') { Stop-GoLive 'wrangler.toml still has the KV placeholder.' 'Run the cloudflare phase again (GO-LIVE.bat -From cloudflare).' }
   $wdir = Join-Path $Root 'workers/contact-form'
@@ -904,12 +948,21 @@ function Phase-Worker {
     Write-Ok 'Worker deployed (forms.tophcomm.systems)'
 
     $secrets = @{}
-    $ts = Ask-Secret 'Turnstile SECRET key (Cloudflare > Turnstile > Tophcomm forms > Settings > secret key)' 'GOLIVE_TURNSTILE_SECRET'
+    $ts = [Environment]::GetEnvironmentVariable('GOLIVE_TURNSTILE_SECRET')
+    if (-not $ts) {
+      $ts = Get-TurnstileSecret
+      if ($ts) {
+        Write-Ok 'Turnstile secret created through the Cloudflare API (not shown)'
+      } else {
+        Write-Info 'Could not create the Turnstile secret automatically.'
+        $ts = Ask-Secret 'Turnstile SECRET key (Cloudflare > Turnstile > Tophcomm forms > Rotate secret, then copy)' 'GOLIVE_TURNSTILE_SECRET'
+      }
+    }
     if ($ts) { $secrets['TURNSTILE_SECRET'] = $ts } else { Write-Warn2 'No Turnstile secret: the forms will reject every submission until it is set (wrangler secret put TURNSTILE_SECRET).' }
     if ($script:ResendKey) { $secrets['RESEND_API_KEY'] = $script:ResendKey }
     else {
-      $rk = Ask-Secret 'Resend API key (Enter to skip)' 'GOLIVE_RESEND_KEY'
-      if ($rk) { $secrets['RESEND_API_KEY'] = $rk; $script:ResendKey = $rk } else { Write-Warn2 'No Resend key: the forms cannot email you until you set RESEND_API_KEY.' }
+      Ensure-ResendKey
+      if ($script:ResendKey) { $secrets['RESEND_API_KEY'] = $script:ResendKey } else { Write-Warn2 'No Resend key: the forms cannot email you until you set RESEND_API_KEY.' }
     }
     if (-not (Get-State 'saltSet')) {
       $bytes = New-Object byte[] 32; $rng = [Security.Cryptography.RandomNumberGenerator]::Create(); $rng.GetBytes($bytes)
@@ -1059,6 +1112,17 @@ function Phase-Checks {
   $gate = Test-Url 'Console API is locked behind Cloudflare Access' "$FormsBase/api/admin/state" @(401,403,302,200) { param($b) $b -notmatch '"ok":\s*true' -and $b -notmatch '"draft"' } -WarnOnly
   [void](Test-Url 'www redirects to the main site' "https://www.$Domain/" @(200) -WarnOnly)
 
+  # things the script can see for itself, so the list at the end shows only what is really left
+  $mailState = 'unknown'; $dnssecState = 'unknown'
+  $zidC = Get-State 'zoneId'; $acctC = Get-State 'accountId'
+  if ($script:CfToken -and $zidC -and $acctC) {
+    $dn = Cf 'GET' "/zones/$zidC/dnssec" -AllowFail
+    if ($dn) { $dnssecState = "$($dn.status)" }
+    $addr = @(Cf 'GET' "/accounts/$acctC/email/routing/addresses" -AllowFail)
+    $mine = @($addr | Where-Object { $_ -and $_.email -eq $ForwardTo })
+    if ($mine.Count -gt 0) { if ($mine[0].verified) { $mailState = 'verified' } else { $mailState = 'pending' } }
+  }
+
   Write-Host ''
   $fails = @($script:Results | Where-Object { $_ -like 'FAIL*' }).Count
   $warns = @($script:Results | Where-Object { $_ -like 'WARN*' }).Count
@@ -1069,18 +1133,57 @@ function Phase-Checks {
   Write-Host ('=' * 78) -ForegroundColor DarkCyan
   Write-Host ''
   Write-Host '  STILL ON YOU (cannot be done by a script):' -ForegroundColor Yellow
-  Write-Host "   1. Click the verification link Cloudflare emailed to $ForwardTo (mail does not forward until you do)."
-  if (Get-State 'dnssecDs') { Write-Host "   2. Namecheap: add the DNSSEC DS record:  $(Get-State 'dnssecDs')" }
-  Write-Host "   3. Open $SiteBase/console , sign in with Cloudflare Access, and check Overview."
-  Write-Host '   4. Send a test message through the contact form and the quote wizard; confirm the email arrives.'
-  Write-Host '   5. Console > Integrations: Turnstile key and Cal.com link if you skipped them. Console > Partners: names and photos.'
-  Write-Host '   6. Read the warnings above, then tighten DMARC to p=quarantine after two weeks of clean reports.'
-  if (Get-State 'needsYou') { Write-Host ''; Write-Host '  From the Cloudflare bootstrap:' -ForegroundColor Yellow; Write-Host ("   " + (Get-State 'needsYou').Replace("`n", "`n   ")) }
+  $todo = New-Object System.Collections.ArrayList
+  if ($mailState -eq 'verified') { Write-Host "   (done) Email forwarding to $ForwardTo is verified." -ForegroundColor DarkGreen }
+  elseif ($mailState -eq 'pending') { [void]$todo.Add("Click the verification link Cloudflare emailed to $ForwardTo. It is still pending, so mail does not forward yet.") }
+  else { [void]$todo.Add("Click the verification link Cloudflare emailed to $ForwardTo (mail does not forward until you do; the script could not check it).") }
+  if ($dnssecState -eq 'active') { Write-Host '   (done) DNSSEC is active.' -ForegroundColor DarkGreen }
+  elseif (Get-State 'dnssecDs') { [void]$todo.Add("Namecheap > Domain > Advanced DNS > DNSSEC: add the DS record  $(Get-State 'dnssecDs')   (Cloudflare shows: $dnssecState)") }
+  [void]$todo.Add("Open $SiteBase/console , sign in with Cloudflare Access, and check Overview.")
+  [void]$todo.Add('Send a test message through the contact form and the quote wizard; confirm the email arrives.')
+  [void]$todo.Add('Console > Integrations: Cal.com link if you skipped it. Console > Partners: names and photos.')
+  [void]$todo.Add('Read the warnings above, then tighten DMARC to p=quarantine after two weeks of clean reports.')
+  if (-not $script:ResendKey) { [void]$todo.Add('Resend key not set: run GO-LIVE.bat -From email, or follow runbook step E1, so the forms can email you.') }
+  $i = 0
+  foreach ($t in $todo) { $i++; Write-Host ("   {0}. {1}" -f $i, $t) }
+  if (Get-State 'needsYou') {
+    $extra = @((Get-State 'needsYou') -split "`n" | Where-Object { $_.Trim() -and $_ -notmatch 'verification email|Turnstile secret|DS record|DNSSEC' })
+    if ($extra.Count -gt 0) { Write-Host ''; Write-Host '  From the Cloudflare bootstrap:' -ForegroundColor Yellow; foreach ($x in $extra) { Write-Host ("   " + $x.Trim()) } }
+  }
+  try { New-Item -ItemType Directory -Force -Path $LogDir | Out-Null; $k = 0; $lines = @('Tophcomm Systems go-live: what is left (public information only)', ''); foreach ($t in $todo) { $k++; $lines += "$k. $t" }; $lines | Set-Content -LiteralPath (Join-Path $LogDir 'NEXT-STEPS.txt') -Encoding ASCII } catch { }
   if (-not $Yes -and $fails -eq 0 -and -not $Plan) {
     if (Confirm-Step 'Open the site, the console and the GitHub Actions page now?' $true) {
       Start-Process $SiteBase; Start-Process "$SiteBase/console"; Start-Process ("https://github.com/{0}/{1}/actions" -f (Get-State 'owner'), (Get-State 'repo'))
     }
   }
+}
+
+function Show-Board {
+  Write-Host ''
+  Write-Host '  Where things stand' -ForegroundColor Cyan
+  $n = 0
+  foreach ($p in $Phases) {
+    $n++
+    if ($p -eq 'inputs' -or (Should-Run $p)) { $tag = 'will run'; $col = 'White' } else { $tag = 'done'; $col = 'DarkGreen' }
+    Write-Host ("   {0,2}  {1,-11} {2}" -f $n, $p, $tag) -ForegroundColor $col
+  }
+}
+function Collect-Secrets {
+  # When the slow Cloudflare phase is already behind us, ask for the two keys ONCE, now, so the rest runs without stopping.
+  if ($Plan -or $Yes) { return }
+  $pending = @($Phases | Where-Object { $_ -ne 'inputs' -and (Should-Run $_) })
+  if ($pending -contains 'cloudflare') { return }   # first run: each phase asks in order, after the nameserver wait
+  $hardCf = @($pending | Where-Object { @('email','headers','worker','domain') -contains $_ }).Count -gt 0
+  $softCf = ($pending -contains 'checks')
+  $needResend = ($pending -contains 'email') -or ($pending -contains 'worker')
+  if (-not ($hardCf -or $softCf -or $needResend)) { return }
+  Write-Host ''
+  Write-Host '  Keys, typed once, so the rest runs without stopping:' -ForegroundColor Yellow
+  if ($hardCf -or $softCf) { Write-Host '   - Cloudflare API token: My Profile > API Tokens > your token. If you did not copy it, press Roll and copy the new value.' }
+  if ($needResend) { Write-Host '   - Resend API key (starts with re_): resend.com > API Keys > Create API Key > Full access. Enter skips it; add it later with GO-LIVE.bat -From email.' }
+  Write-Host '   Nothing you type is shown or saved. The Turnstile secret and the Worker secrets are created and set for you.'
+  if ($hardCf) { [void](Ensure-CfToken) } elseif ($softCf) { [void](Ensure-CfToken -Soft) }
+  if ($needResend) { Ensure-ResendKey }
 }
 
 # ================================================================== MAIN
@@ -1096,6 +1199,8 @@ try {
   Write-Host '  Tophcomm Systems | FS Softwares   -   go-live' -ForegroundColor Cyan
   Write-Host "  Project folder: $Root"
   if ($Plan) { Write-Host '  PLAN MODE: nothing will be changed.' -ForegroundColor Magenta }
+  Show-Board
+  Collect-Secrets
   foreach ($p in $Phases) {
     if ($p -eq 'inputs' -or (Should-Run $p)) { & $map[$p] } else { Skip-Note $p }
   }

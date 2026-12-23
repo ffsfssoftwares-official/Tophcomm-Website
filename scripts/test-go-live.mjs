@@ -12,6 +12,10 @@ const MARK = "::PS-BEGIN";
 
 check("GO-LIVE.bat is ASCII only", !/[^\x00-\x7F]/.test(bat));
 check("go-live.ps1 is ASCII only", !/[^\x00-\x7F]/.test(ps));
+check("keys are collected once up front when Cloudflare is already done", /function Collect-Secrets[\s\S]*?pending -contains 'cloudflare'[\s\S]*?Ensure-CfToken[\s\S]*?Ensure-ResendKey/.test(ps) && /Show-Board\s*\n\s*Collect-Secrets/.test(ps));
+check("Resend key is format-checked (re_) and never asked twice after a skip", /\^re_\[A-Za-z0-9_\]\{16,\}\$/.test(ps) && /ResendSkipped/.test(ps));
+check("the Turnstile secret is created by API and never printed", /rotate_secret/.test(ps) && !/Write-(Host|Info|Ok)[^\n]*\$ts\b/.test(ps));
+check("DNSSEC and email-routing verification are detected, not just listed", /\/dnssec/.test(ps) && /email\/routing\/addresses/.test(ps) && /NEXT-STEPS\.txt/.test(ps));
 check("yes/no and pause prompts are hidden (a pasted key is never shown)", ps.split("\n").filter((l) => /Read-Host/.test(l) && !/AsSecureString/.test(l) && !/^\s*#/.test(l)).length === 1, "only Ask may echo");
 check("Read-Hidden ignores key-shaped input", /function Read-Hidden[\s\S]*?Length -ge 30[\s\S]*?return ''/.test(ps));
 // Folder-path guard: cmd shims break on & ^ % ! ( ) and are fragile with spaces. The same pattern is applied here in JS.
@@ -78,7 +82,7 @@ check("the new token value is never printed", !/Write-(Host|Info|Bad|Ok|Warn2)[^
 check("the helper token is deleted only after a yes, and with itself", /Confirm-Step 'Delete the helper token/.test(ps) && /\$script:CfToken = \$helper/.test(ps));
 check("secrets are read with a hidden prompt", /Read-Host[^\n]*-AsSecureString/.test(ps));
 const writes = ps.split("\n").filter((l) => /(Set-Content|Out-File|Add-Content|>\s*\$|\.WriteAll)/.test(l));
-check("only non-secret state, git-ignore and the log are ever written to disk", writes.every((l) => /StateFile|\$gi\b|\$syncTarget|Set-State|ConvertTo-Json -Depth 6/.test(l)), writes.join(" || ").slice(0, 200));
+check("only non-secret state, git-ignore, the log and the public next-steps list are ever written to disk", writes.every((l) => /StateFile|\$gi\b|\$syncTarget|Set-State|ConvertTo-Json -Depth 6|NEXT-STEPS\.txt/.test(l)), writes.join(" || ").slice(0, 200));
 check("Cloudflare token env var is removed after the bootstrap and before wrangler", /Remove-Item Env:CLOUDFLARE_API_TOKEN/.test(ps));
 check("the Turnstile and Resend secrets are never echoed", !/Write-(Host|Info|Ok|Warn2|Bad)[^\n]*\$(ts|rk|secrets\[|script:ResendKey|script:CfToken)/.test(ps));
 check("git add -A happens only after .gitignore covers logs, state and config", /go-live-logs\//.test(ps) && /\.go-live-state\.json/.test(ps) && /go-live\.config\.json/.test(ps));
