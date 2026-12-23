@@ -621,15 +621,15 @@ function Test-CfPermissions([string]$zoneId, [string]$accountId) {
   $script:CfMissing = @()
   Write-Info 'Checking what this token is allowed to do:'
   foreach ($c in $checks) {
-    $state = 'ok'
+    $probeState = 'ok'
     try { [void](Cf 'GET' $c.p) } catch {
       $m = "$_"
-      if ($c.ok404 -and $m -match '404|not found|could not find') { $state = 'ok' }
-      elseif ($m -match '10000|Authentication|403|Forbidden|not authorized|Unauthorized|permission') { $state = 'missing' }
-      else { $state = 'unchecked' }
+      if ($c.ok404 -and $m -match '404|not found|could not find') { $probeState = 'ok' }
+      elseif ($m -match '10000|Authentication|403|Forbidden|not authorized|Unauthorized|permission') { $probeState = 'missing' }
+      else { $probeState = 'unchecked' }
     }
-    if ($state -eq 'ok') { Write-Host ("     ok         " + $c.n) -ForegroundColor Green }
-    elseif ($state -eq 'missing') { Write-Host ("     MISSING    " + $c.n) -ForegroundColor Red; $script:CfMissing += $c.n }
+    if ($probeState -eq 'ok') { Write-Host ("     ok         " + $c.n) -ForegroundColor Green }
+    elseif ($probeState -eq 'missing') { Write-Host ("     MISSING    " + $c.n) -ForegroundColor Red; $script:CfMissing += $c.n }
     else { Write-Host ("     unchecked  " + $c.n) -ForegroundColor Yellow }
   }
 }
@@ -1213,8 +1213,8 @@ function Phase-Domain {
     $pj = (Invoke-Native 'gh' @('api',"repos/$full/pages") -Quiet).Out
     $pg = $null; try { $pg = $pj | ConvertFrom-Json } catch { }
     if ($pg -and $pg.https_certificate -and $pg.https_certificate.state -eq 'approved') { $ok = $true; break }
-    $state = if ($pg -and $pg.https_certificate) { $pg.https_certificate.state } else { 'waiting for DNS check' }
-    Write-Info "GitHub certificate: $state ($($i + 1)/40, 30 s apart)"
+    $certState = if ($pg -and $pg.https_certificate) { $pg.https_certificate.state } else { 'waiting for DNS check' }
+    Write-Info "GitHub certificate: $certState ($($i + 1)/40, 30 s apart)"
     Start-Sleep -Seconds 30
   }
   if (-not $ok) {
