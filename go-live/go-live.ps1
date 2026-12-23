@@ -992,7 +992,9 @@ function Phase-Vars {
 function Wait-DeployRun([string]$full, [datetime]$since) {
   for ($i = 0; $i -lt 60; $i++) {
     $j = (Invoke-Native 'gh' @('run','list','--workflow','deploy.yml','--repo',$full,'--limit','6','--json','databaseId,status,conclusion,createdAt,event') -Quiet).Out
-    $runs = @(); try { $runs = @($j | ConvertFrom-Json) } catch { }
+    # Windows PowerShell 5.1 returns a JSON array as ONE object, so unroll it before reading the fields
+    $runs = @()
+    try { $parsed = ConvertFrom-Json -InputObject (@($j) -join "`n"); foreach ($x in $parsed) { $runs += $x } } catch { }
     if ($runs.Count -gt 0) {
       $mine = @($runs | Where-Object { ([datetime]$_.createdAt) -ge $since.AddSeconds(-20) })
       $latest = $null
