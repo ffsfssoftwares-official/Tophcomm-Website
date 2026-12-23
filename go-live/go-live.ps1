@@ -14,6 +14,7 @@ param(
   [switch]$Plan,
   [switch]$Yes,
   [string]$From = '',
+  [string]$Only = '',
   [switch]$Force,
   [switch]$CspReportOnly
 )
@@ -264,6 +265,7 @@ if (-not $Plan) {
 }
 
 function Should-Run([string]$phase) {
+  if ($Only) { return (@($Only -split '[,; ]+' | Where-Object { $_ }) -contains $phase) }
   if ($From) {
     $iFrom = [array]::IndexOf($Phases, $From); $i = [array]::IndexOf($Phases, $phase)
     if ($iFrom -lt 0) { Stop-GoLive "Unknown phase '$From'." ("Use one of: " + ($Phases -join ', ')) }
@@ -1321,6 +1323,9 @@ try {
   Write-Host '  Tophcomm Systems | FS Softwares   -   go-live' -ForegroundColor Cyan
   Write-Host "  Project folder: $Root"
   if ($Plan) { Write-Host '  PLAN MODE: nothing will be changed.' -ForegroundColor Magenta }
+  foreach ($onlyName in @($Only -split '[,; ]+' | Where-Object { $_ })) {
+    if ($Phases -notcontains $onlyName) { Stop-GoLive "Unknown phase '$onlyName'." ("Use one of: " + ($Phases -join ', ')) }
+  }
   Show-Board
   Collect-Secrets
   foreach ($p in $Phases) {

@@ -12,6 +12,7 @@ const MARK = "::PS-BEGIN";
 
 check("GO-LIVE.bat is ASCII only", !/[^\x00-\x7F]/.test(bat));
 check("go-live.ps1 is ASCII only", !/[^\x00-\x7F]/.test(ps));
+check("-Only runs just the named phases (for example email,worker) and rejects unknown names", /\[string\]\$Only = ''/.test(ps) && /if \(\$Only\) \{ return \(@\(\$Only -split/.test(ps) && /Unknown phase '\$onlyName'/.test(ps));
 check("no function assigns a local variable named like a script-level one (PowerShell names are case-insensitive and callees see the caller's locals)", !/^[ \t]+\$(state|config|domain|root|phases|results|logdir|statefile|configfile|yes|plan|force|from)[ \t]*(=|\+=)/im.test(ps));
 check("old web records from the previous host are found and replaced, never touching other records", /function Get-StaleWebRecords/.test(ps) && /function Repair-StaleWebRecords/.test(ps) && /Repair-StaleWebRecords \$zid \$owner/.test(ps) && /\$isApex -or \$isWww/.test(ps) && /Confirm-Step 'Replace them/.test(ps));
 check("the domain can be taken over from an old GitHub account by verification (TXT added for you)", /function Invoke-PagesDomainVerification/.test(ps) && /_github-pages-challenge-/.test(ps) && /settings\/pages/.test(ps) && /Invoke-PagesDomainVerification \$owner \$zid/.test(ps) && /\$null -ne \$script:PagesCname/.test(ps));
