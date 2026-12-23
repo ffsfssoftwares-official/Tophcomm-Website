@@ -236,7 +236,7 @@ function Invoke-Native {
 function Invoke-Interactive {
   param([string]$Exe, [string[]]$Arguments = @())
   $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
-  try { & $Exe @Arguments } finally { $ErrorActionPreference = $old }
+  try { & $Exe @Arguments | Out-Host } finally { $ErrorActionPreference = $old }
   if ($null -eq $LASTEXITCODE) { return 0 }
   return [int]$LASTEXITCODE
 }
@@ -926,6 +926,34 @@ function Phase-Headers {
   Mark-Done 'headers'
 }
 
+function Ensure-WranglerLogin {
+  # Wrangler waits only about two minutes for the browser step, so this explains it, retries, and on the second try
+  # prints a link to open by hand in the browser where Cloudflare is already signed in.
+  $wdir = Join-Path $Root 'workers/contact-form'
+  Push-Location $wdir
+  try {
+    Remove-Item Env:CLOUDFLARE_API_TOKEN -ErrorAction SilentlyContinue
+    $env:CLOUDFLARE_ACCOUNT_ID = (Get-State 'accountId')
+    $who = Invoke-Native 'npx' @('wrangler','whoami') -Quiet
+    if ($who.Out -match 'logged in') { return $true }
+    Write-Host ''
+    Write-Host '  Wrangler sign-in: one browser step, and you have about 2 minutes to finish it.' -ForegroundColor Yellow
+    Write-Host '   1. A browser tab opens on dash.cloudflare.com. Use the browser where you are signed in to Cloudflare.'
+    Write-Host '   2. If asked, choose your account, then click Allow.'
+    Write-Host '   3. The tab says you are logged in. Come back to this window.'
+    for ($try = 1; $try -le 3; $try++) {
+      $wa = @('wrangler','login')
+      if ($try -eq 2) { $wa = @('wrangler','login','--browser=false'); Write-Info 'Second try: this one prints a link. Copy it into the browser where Cloudflare is signed in, click Allow, then wait here.' }
+      $c = Invoke-Interactive 'npx' $wa
+      $who = Invoke-Native 'npx' @('wrangler','whoami') -Quiet
+      if ($who.Out -match 'logged in') { Write-Ok 'Wrangler is signed in'; return $true }
+      Write-Bad "Wrangler sign-in did not finish (try $try of 3, exit code $c)."
+      if ($Yes -or $try -ge 3) { break }
+      if (-not (Confirm-Step 'Try the sign-in again?' $true)) { break }
+    }
+    return $false
+  } finally { Pop-Location }
+}
 function Phase-Worker {
   Write-Phase 8 'Forms and console Worker'
   if ($Plan) { Write-PlanLine 'npm ci in workers/contact-form; wrangler login; wrangler deploy; create the Turnstile secret by API; set TURNSTILE_SECRET, RESEND_API_KEY, IP_HASH_SALT'; return }
@@ -936,14 +964,7 @@ function Phase-Worker {
   try {
     Must 'npm ci (Worker)' (Invoke-Native 'npm' @('ci','--no-audit','--no-fund')) 'Check your internet connection.'
     # wrangler must use its own browser login, not the limited API token used for the bootstrap
-    Remove-Item Env:CLOUDFLARE_API_TOKEN -ErrorAction SilentlyContinue
-    $env:CLOUDFLARE_ACCOUNT_ID = (Get-State 'accountId')
-    $who = Invoke-Native 'npx' @('wrangler','whoami') -Quiet
-    if ($who.Out -notmatch 'logged in') {
-      Write-Info 'Wrangler needs its own sign-in. Your browser opens; click Allow.'
-      $c = Invoke-Interactive 'npx' @('wrangler','login')
-      if ($c -ne 0) { Stop-GoLive 'Wrangler sign-in did not finish.' 'Run GO-LIVE.bat again and complete the browser step.' }
-    }
+    if (-not (Ensure-WranglerLogin)) { Stop-GoLive 'Wrangler sign-in did not finish.' 'Run GO-LIVE.bat again. When the browser tab opens, click Allow within two minutes (the second try prints a link to open by hand).' }
     Must 'Worker deploy' (Invoke-Native 'npx' @('wrangler','deploy')) 'If it names a route or zone problem, confirm the zone is Active and the token step finished.'
     Write-Ok 'Worker deployed (forms.tophcomm.systems)'
 
@@ -1173,6 +1194,11 @@ function Collect-Secrets {
   if ($Plan -or $Yes) { return }
   $pending = @($Phases | Where-Object { $_ -ne 'inputs' -and (Should-Run $_) })
   if ($pending -contains 'cloudflare') { return }   # first run: each phase asks in order, after the nameserver wait
+  if (($pending -contains 'worker') -and (Test-Path -LiteralPath (Join-Path $Root 'workers/contact-form/node_modules/.bin'))) {
+    Write-Host ''
+    Write-Host '  First, sign in to Wrangler now, while you are at the keyboard (the deploy step needs it later):' -ForegroundColor Yellow
+    [void](Ensure-WranglerLogin)   # if it fails here, the Worker phase tries again
+  }
   $hardCf = @($pending | Where-Object { @('email','headers','worker','domain') -contains $_ }).Count -gt 0
   $softCf = ($pending -contains 'checks')
   $needResend = ($pending -contains 'email') -or ($pending -contains 'worker')

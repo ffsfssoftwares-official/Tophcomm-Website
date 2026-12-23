@@ -12,6 +12,8 @@ const MARK = "::PS-BEGIN";
 
 check("GO-LIVE.bat is ASCII only", !/[^\x00-\x7F]/.test(bat));
 check("go-live.ps1 is ASCII only", !/[^\x00-\x7F]/.test(ps));
+check("Wrangler sign-in explains the 2-minute window, retries, prints a link on try 2, and is attempted early", /function Ensure-WranglerLogin/.test(ps) && /--browser=false/.test(ps) && /\$try -le 3/.test(ps) && /Ensure-WranglerLogin\)\)\s*\{ Stop-GoLive/.test(ps) && /sign in to Wrangler now/.test(ps));
+check("interactive commands print to the window and never leak into return values", /& \$Exe @Arguments \| Out-Host/.test(ps));
 check("keys are collected once up front when Cloudflare is already done", /function Collect-Secrets[\s\S]*?pending -contains 'cloudflare'[\s\S]*?Ensure-CfToken[\s\S]*?Ensure-ResendKey/.test(ps) && /Show-Board\s*\n\s*Collect-Secrets/.test(ps));
 check("Resend key is format-checked (re_) and never asked twice after a skip", /\^re_\[A-Za-z0-9_\]\{16,\}\$/.test(ps) && /ResendSkipped/.test(ps));
 check("the Turnstile secret is created by API and never printed", /rotate_secret/.test(ps) && !/Write-(Host|Info|Ok)[^\n]*\$ts\b/.test(ps));
