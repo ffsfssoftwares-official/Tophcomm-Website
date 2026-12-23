@@ -1067,6 +1067,50 @@ function Set-DnsProxy([string]$zid, [bool]$on) {
     [void](Cf 'PATCH' "/zones/$zid/dns_records/$($r.id)" @{ proxied = $on } -AllowFail)
   }
 }
+function Show-PagesDiagnosis([string]$full, [string]$zid) {
+  # Prints what GitHub and DNS actually say (public information only) and names the most likely cause.
+  Write-Host ''
+  Write-Host '  What GitHub and DNS say right now:' -ForegroundColor Yellow
+  $pj = (Invoke-Native 'gh' @('api',"repos/$full/pages") -Quiet).Out
+  $pg = $null; try { $pg = ConvertFrom-Json -InputObject (@($pj) -join "`n") } catch { }
+  if ($pg) {
+    $cs = 'none yet'; if ($pg.https_certificate) { $cs = "$($pg.https_certificate.state)" }
+    Write-Info ("Pages: custom domain = '{0}', source = {1}, certificate = {2}" -f $pg.cname, $pg.build_type, $cs)
+  } else { Write-Info 'Pages: could not read the Pages settings.' }
+  $hj = (Invoke-Native 'gh' @('api',"repos/$full/pages/health") -Quiet).Out
+  $h = $null; try { $h = ConvertFrom-Json -InputObject (@($hj) -join "`n") } catch { }
+  $d = $null
+  if ($h -and $h.domain) {
+    $d = $h.domain
+    Write-Info ("GitHub DNS check: resolves={0}  pointed at GitHub={1}  other addresses present={2}  behind Cloudflare proxy={3}  valid={4}" -f $d.dns_resolves, $d.is_pointed_to_github_pages_ip, $d.is_non_github_pages_ip_present, $d.is_proxied, $d.is_valid)
+    if ($d.reason) { Write-Info "GitHub says: $($d.reason)" }
+    if ($d.caa_error) { Write-Info "CAA problem: $($d.caa_error)" }
+    if ($d.https_error) { Write-Info "HTTPS problem: $($d.https_error)" }
+  } else { Write-Info 'GitHub DNS check: nothing returned yet.' }
+  foreach ($srv in @('1.1.1.1','8.8.8.8')) {
+    try {
+      $ips = @(Resolve-DnsName -Name $Domain -Type A -Server $srv -DnsOnly -ErrorAction Stop | Where-Object { $_.Type -eq 'A' } | ForEach-Object { $_.IPAddress })
+      Write-Info ("Resolver {0}: {1} -> {2}" -f $srv, $Domain, ($ips -join ', '))
+    } catch { Write-Info ("Resolver {0} could not resolve {1}: {2}" -f $srv, $Domain, $_.Exception.Message) }
+  }
+  try {
+    $recs = @(Cf 'GET' "/zones/$zid/dns_records?per_page=200")
+    foreach ($r in $recs) {
+      if (@('A','AAAA','CNAME','CAA') -notcontains $r.type) { continue }
+      if ($r.name -ne $Domain -and $r.name -ne "www.$Domain") { continue }
+      Write-Info ("Cloudflare DNS: {0,-5} {1,-22} {2}   proxied={3}" -f $r.type, $r.name, $r.content, $r.proxied)
+    }
+  } catch { }
+  $verdict = ''
+  if ($d) {
+    if ($d.caa_error) { $verdict = 'A CAA record blocks GitHub certificate authority. In Cloudflare > DNS keep a CAA record that allows letsencrypt.org, and delete any CAA record that names only another authority.' }
+    elseif ($d.is_proxied -or $d.is_cloudflare_ip) { $verdict = 'GitHub still sees Cloudflare proxy addresses. The proxy must be OFF (grey cloud) for now: wait a few minutes for DNS caches, or switch it off by hand in Cloudflare > DNS.' }
+    elseif ($d.is_non_github_pages_ip_present) { $verdict = 'Other address records exist besides GitHub. In Cloudflare > DNS delete any extra A or AAAA record on tophcomm.systems that is not 185.199.108-111.153 or a 2606:50c0 address.' }
+    elseif (-not $d.dns_resolves) { $verdict = 'The domain does not resolve for GitHub. Check that Namecheap shows the Cloudflare nameservers. If you added the DNSSEC DS record at Namecheap, remove it (or check that it matches exactly) until the certificate is issued.' }
+  }
+  if (-not $verdict -and $pg -and -not $pg.cname) { $verdict = 'GitHub has no custom domain set. It may be claimed by another repository: open the other repository that uses tophcomm.systems (Settings > Pages) and remove the domain there, then run this phase again.' }
+  if ($verdict) { Write-Host "  Most likely cause: $verdict" -ForegroundColor Yellow } else { Write-Info 'No single cause found yet. If it stays like this after the domain is re-added, paste this block into the chat.' }
+}
 function Phase-Domain {
   Write-Phase 11 "Attach $Domain to GitHub Pages and switch on HTTPS"
   $owner = Get-State 'owner'; $repo = Get-State 'repo'; $full = "$owner/$repo"
@@ -1082,7 +1126,13 @@ function Phase-Domain {
   if ($set.Code -ne 0) { Write-Warn2 "GitHub did not accept the custom domain yet: $($set.Out.Trim()). Retrying." }
   $ok = $false
   for ($i = 0; $i -lt 40; $i++) {
-    if ($i -gt 0 -and $i % 6 -eq 0) { [void](Invoke-Native 'gh' @('api','-X','PUT',"repos/$full/pages",'-f',"cname=$Domain") -Quiet) }
+    if ($i -eq 4) { Show-PagesDiagnosis $full $zid }
+    if ($i -eq 12 -or $i -eq 26) {
+      Write-Info 'Removing and re-adding the custom domain to restart GitHub DNS check...'
+      [void](Invoke-Native 'gh' @('api','-X','PUT',"repos/$full/pages",'-F','cname=null') -Quiet)
+      Start-Sleep -Seconds 20
+      [void](Invoke-Native 'gh' @('api','-X','PUT',"repos/$full/pages",'-f',"cname=$Domain") -Quiet)
+    }
     $pj = (Invoke-Native 'gh' @('api',"repos/$full/pages") -Quiet).Out
     $pg = $null; try { $pg = $pj | ConvertFrom-Json } catch { }
     if ($pg -and $pg.https_certificate -and $pg.https_certificate.state -eq 'approved') { $ok = $true; break }
@@ -1091,6 +1141,7 @@ function Phase-Domain {
     Start-Sleep -Seconds 30
   }
   if (-not $ok) {
+    Show-PagesDiagnosis $full $zid
     Write-Warn2 'GitHub has not issued the HTTPS certificate yet. The proxy stays OFF. Run GO-LIVE.bat -From domain again in 10 to 20 minutes.'
     Stop-GoLive 'The certificate is still pending.' 'This is normal for new domains. Re-run later; nothing is broken.'
   }

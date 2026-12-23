@@ -12,6 +12,7 @@ const MARK = "::PS-BEGIN";
 
 check("GO-LIVE.bat is ASCII only", !/[^\x00-\x7F]/.test(bat));
 check("go-live.ps1 is ASCII only", !/[^\x00-\x7F]/.test(ps));
+check("the certificate wait diagnoses itself (GitHub pages/health, resolvers, Cloudflare records), re-adds the domain, and names the likely cause", /function Show-PagesDiagnosis/.test(ps) && /pages\/health/.test(ps) && /Resolve-DnsName/.test(ps) && /cname=null/.test(ps) && /Most likely cause/.test(ps) && /Show-PagesDiagnosis \$full \$zid/.test(ps));
 check("the Actions run list is unrolled (Windows PowerShell 5.1 returns a JSON array as one object)", /ConvertFrom-Json -InputObject[^\n]*foreach \(\$x in \$parsed\)/.test(ps) && !/@\(\$j \| ConvertFrom-Json\)/.test(ps));
 check("Wrangler sign-in explains the 2-minute window, retries, prints a link on try 2, and is attempted early", /function Ensure-WranglerLogin/.test(ps) && /--browser=false/.test(ps) && /\$try -le 3/.test(ps) && /Ensure-WranglerLogin\)\)\s*\{ Stop-GoLive/.test(ps) && /sign in to Wrangler now/.test(ps));
 check("interactive commands print to the window and never leak into return values", /& \$Exe @Arguments \| Out-Host/.test(ps));
