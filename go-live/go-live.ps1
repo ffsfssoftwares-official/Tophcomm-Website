@@ -551,6 +551,18 @@ function Ensure-CfToken([switch]$Soft) {
   if ($Soft) { return $false }
   Stop-GoLive 'Cloudflare did not accept the API token.' 'Open My Profile > API Tokens > your token > Roll, copy the new value straight away, and run GO-LIVE.bat again.'
 }
+function Test-ResendKeyLive([string]$k) {
+  # Asks Resend whether the key works: ok | invalid | restricted (send-only key) | unknown (could not reach Resend)
+  try {
+    [void](Invoke-RestMethod -Method GET -Uri "$ResendBase/domains" -Headers @{ Authorization = "Bearer $k" } -ErrorAction Stop)
+    return 'ok'
+  } catch {
+    $t = Read-ApiError $_
+    if ($t -match 'restricted') { return 'restricted' }
+    if ($t -match '401' -or $t -match 'invalid') { return 'invalid' }
+    return 'unknown'
+  }
+}
 function Ensure-ResendKey {
   # Asks ONCE. Enter skips it (then neither the email phase nor the Worker phase asks again in this run).
   # With -Required (the form fix) a key is mandatory: Enter does not skip, and three bad tries stop the run.
@@ -566,7 +578,20 @@ function Ensure-ResendKey {
       Write-Bad 'This fix needs the Resend key. Create one at resend.com > API Keys > Create API Key > Full access, copy it, and paste it here.'
       continue
     }
-    if ($k -match '^re_[A-Za-z0-9_]{16,}$') { $script:ResendKey = $k; Write-Ok 'Resend key accepted'; return }
+    if ($k -match '^re_[A-Za-z0-9_]{16,}$') {
+      $live = Test-ResendKeyLive $k
+      if ($live -eq 'invalid') {
+        Write-Bad 'Resend says this key is invalid. It may be copied incompletely (it is long and shown only once), deleted, or from a different Resend team.'
+        Write-Host '     In Resend: API Keys > Create API Key > Full access > Add, then use the copy button and paste it here once.' -ForegroundColor Yellow
+        continue
+      }
+      if ($live -eq 'restricted') {
+        if ($Required) { Write-Bad 'This key can only send email. The fix has to add and check the domain, so it needs a Full access key. Create one and paste it.'; continue }
+        Write-Warn2 'This key can only send email, so it cannot add the domain. Add the domain in the Resend dashboard yourself (runbook step E2).'
+      }
+      if ($live -eq 'unknown') { Write-Warn2 'Could not check the key with Resend right now; continuing without that check.' }
+      $script:ResendKey = $k; Write-Ok $(if ($live -eq 'ok') { 'Resend key accepted and checked with Resend' } else { 'Resend key accepted' }); return
+    }
     Write-Bad 'That is not a Resend key. Resend keys start with re_ . (A Cloudflare token or an Account ID does not belong here.)'
   }
   if ($Required) { Stop-GoLive 'No valid Resend key was entered.' 'Create the key at resend.com > API Keys > Create API Key > Full access, then run FIX-FORM.bat again.' }
@@ -1330,7 +1355,9 @@ function Test-MailPath {
   $dm = $null
   $list = Resend 'GET' '/domains' -AllowFail
   if ($list -and $list.data) { $dm = @($list.data | Where-Object { $_.name -eq $Domain })[0] }
-  if (-not $dm) {
+  if (-not $list) {
+    Write-Bad 'Resend did not answer the domain list. Either the key was refused or Resend could not be reached; the test email below shows which.'
+  } elseif (-not $dm) {
     Write-Bad "Resend does not list $Domain on this account. The form cannot send until the domain is added and verified."
   } else {
     $det = Resend 'GET' "/domains/$($dm.id)" -AllowFail
