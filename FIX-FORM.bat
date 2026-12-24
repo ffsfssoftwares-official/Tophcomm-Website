@@ -603,6 +603,11 @@ function Remove-DoublePaste([string]$v) {
   }
   return $v
 }
+function Get-TextHash([string]$t) {
+  # Fingerprint used only to notice that the same text was pasted again. The text itself is never shown or kept.
+  $sha = [Security.Cryptography.SHA256]::Create()
+  return [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($t)))
+}
 function Test-ResendKeyLive([string]$k) {
   # Asks Resend whether the key works: ok | invalid | restricted (send-only key) | unknown (could not reach Resend)
   try {
@@ -622,6 +627,7 @@ function Ensure-ResendKey {
   if ($script:ResendKey) { return }
   if ($script:ResendSkipped -and -not $Required) { return }
   $script:ResendSkipped = $false
+  $prevHash = ''
   for ($try = 1; $try -le 3; $try++) {
     if ($try -eq 1) { Write-Info 'Resend keys are shown only once. If you no longer have yours, create a new one now (the Resend page opens): API Keys > Create API Key > Full access.'; Open-Page 'https://resend.com/api-keys' }
     $raw = Ask-Secret 'Resend API key (starts with re_)' 'GOLIVE_RESEND_KEY'
@@ -635,9 +641,16 @@ function Ensure-ResendKey {
     if ($k -match '^re_[A-Za-z0-9_]{16,}$') {
       $live = Test-ResendKeyLive $k
       if ($live -eq 'invalid') {
-        Write-Bad "Resend says this key is invalid ($($k.Length) characters pasted). The usual reasons: the key was deleted or rolled in Resend, it was copied incompletely, or it belongs to a different Resend team."
-        Write-Host '     If you deleted the key, make a new one: API Keys > Create API Key > Full access > Add, then use the copy button and paste it here once.' -ForegroundColor Yellow
+        $h = Get-TextHash $k
+        if ($h -eq $prevHash) {
+          Write-Bad 'That is the very same key as the last try, and Resend rejected it. Your clipboard still holds the OLD key.'
+        } else {
+          Write-Bad "Resend says this key is invalid ($($k.Length) characters pasted). The usual reasons: the key was deleted or rolled in Resend, it was copied incompletely, or it belongs to a different Resend team."
+        }
+        $prevHash = $h
+        Write-Host '     The fix: make a NEW key in Resend (API Keys > Create API Key > Full access > Add), click the copy icon beside the new key, then come back here.' -ForegroundColor Yellow
         Open-Page 'https://resend.com/api-keys'
+        if ($try -lt 3 -and -not $Yes) { [void](Read-Hidden '  When the NEW key is copied, press Enter here to paste it') }
         continue
       }
       if ($live -eq 'restricted') {
