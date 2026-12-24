@@ -574,6 +574,7 @@ function Ensure-CfToken([switch]$Soft) {
   for ($try = 1; $try -le 3; $try++) {
     $raw = Ask-Secret 'Cloudflare API token' 'GOLIVE_CF_TOKEN'
     $tok = ("$raw").Trim().Trim('"').Trim([char]39) -replace '^Bearer\s+', '' -replace '\s', ''
+    $tok = Remove-DoublePaste $tok
     if (-not $tok) {
       if ($Soft) { return $false }
       Stop-GoLive 'A Cloudflare API token is needed for the next steps.' 'Run GO-LIVE.bat again and paste it (My Profile > API Tokens; press Roll on the token for a new value).'
@@ -587,6 +588,15 @@ function Ensure-CfToken([switch]$Soft) {
   }
   if ($Soft) { return $false }
   Stop-GoLive 'Cloudflare did not accept the API token.' 'Open My Profile > API Tokens > your token > Roll, copy the new value straight away, and run GO-LIVE.bat again.'
+}
+function Remove-DoublePaste([string]$v) {
+  # In a console, Ctrl+V and a right-click both paste, so a secret is often pasted twice in a row. If the text is the same
+  # string repeated, keep one copy. A real key is never two identical halves.
+  if ($v.Length -ge 20 -and ($v.Length % 2) -eq 0) {
+    $h = $v.Substring(0, $v.Length / 2)
+    if ($v.Substring($h.Length) -ceq $h) { Write-Info 'It looks like the key was pasted twice in a row. Using one copy.'; return $h }
+  }
+  return $v
 }
 function Test-ResendKeyLive([string]$k) {
   # Asks Resend whether the key works: ok | invalid | restricted (send-only key) | unknown (could not reach Resend)
@@ -610,6 +620,7 @@ function Ensure-ResendKey {
   for ($try = 1; $try -le 3; $try++) {
     $raw = Ask-Secret 'Resend API key (starts with re_)' 'GOLIVE_RESEND_KEY'
     $k = ("$raw").Trim().Trim('"').Trim([char]39) -replace '\s', ''
+    $k = Remove-DoublePaste $k
     if (-not $k) {
       if (-not $Required) { $script:ResendSkipped = $true; return }
       Write-Bad 'This fix needs the Resend key. Create one at resend.com > API Keys > Create API Key > Full access, copy it, and paste it here.'
@@ -618,7 +629,7 @@ function Ensure-ResendKey {
     if ($k -match '^re_[A-Za-z0-9_]{16,}$') {
       $live = Test-ResendKeyLive $k
       if ($live -eq 'invalid') {
-        Write-Bad 'Resend says this key is invalid. It may be copied incompletely (it is long and shown only once), deleted, or from a different Resend team.'
+        Write-Bad "Resend says this key is invalid ($($k.Length) characters pasted; a Resend key is about 40). It may be copied incompletely, pasted twice, deleted, or from a different Resend team."
         Write-Host '     In Resend: API Keys > Create API Key > Full access > Add, then use the copy button and paste it here once.' -ForegroundColor Yellow
         continue
       }
@@ -629,7 +640,8 @@ function Ensure-ResendKey {
       if ($live -eq 'unknown') { Write-Warn2 'Could not check the key with Resend right now; continuing without that check.' }
       $script:ResendKey = $k; Write-Ok $(if ($live -eq 'ok') { 'Resend key accepted and checked with Resend' } else { 'Resend key accepted' }); return
     }
-    Write-Bad 'That is not a Resend key. Resend keys start with re_ . (A Cloudflare token or an Account ID does not belong here.)'
+    Write-Bad "That is not a Resend key ($($k.Length) characters). Resend keys start with re_ and are short, about 40 characters. (A Cloudflare token or an Account ID does not belong here.)"
+    Write-Host '     Paste with ONE method only: either Ctrl+V or a right-click, not both.' -ForegroundColor Yellow
   }
   if ($Required) { Stop-GoLive 'No valid Resend key was entered.' 'Create the key at resend.com > API Keys > Create API Key > Full access, then run FIX-FORM.bat again.' }
   $script:ResendSkipped = $true

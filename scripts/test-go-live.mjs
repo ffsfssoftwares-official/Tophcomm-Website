@@ -29,8 +29,10 @@ check("GO-LIVE.bat is ASCII only", !/[^\x00-\x7F]/.test(bat));
   check("a pasted Resend key is checked with Resend before it is used", /function Test-ResendKeyLive/.test(ps) && /Test-ResendKeyLive \$k/.test(ps));
   check("an invalid Resend key is refused with guidance and asks again", /Resend says this key is invalid/.test(ps) && /Full access > Add/.test(ps));
   check("the form fix refuses a send-only Resend key", /needs a Full access key/.test(ps));
-  check("the key check never prints the key", !/Write-(Host|Info|Ok|Bad|Warn2)[^\n]*\$k\b/.test(rk));
+  check("the key check never prints the key", !/Write-(Host|Info|Ok|Bad|Warn2)[^\n]*\$k\b(?!\.Length)/.test(rk));
 }
+check("a key pasted twice in a row is reduced to one copy for Resend and Cloudflare", /function Remove-DoublePaste/.test(ps) && /\$k = Remove-DoublePaste \$k/.test(ps) && /\$tok = Remove-DoublePaste \$tok/.test(ps));
+check("a rejected Resend key reports its length (never its value) and warns about double pasting", /characters pasted; a Resend key is about 40/.test(ps) && /Ctrl\+V or a right-click, not both/.test(ps));
 check("go-live.ps1 is ASCII only", !/[^\x00-\x7F]/.test(ps));
 check("-Only runs just the named phases (for example email,worker) and rejects unknown names", /\[string\]\$Only = ''/.test(ps) && /if \(\$Only\) \{ return \(@\(\$Only -split/.test(ps) && /Unknown phase '\$onlyName'/.test(ps));
 check("no function assigns a local variable named like a script-level one (PowerShell names are case-insensitive and callees see the caller's locals)", !/^[ \t]+\$(state|config|domain|root|phases|results|logdir|statefile|configfile|yes|plan|force|from)[ \t]*(=|\+=)/im.test(ps));
