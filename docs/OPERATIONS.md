@@ -59,3 +59,12 @@ Keep each list to the people who need it, and review it every quarter.
 The build writes a real HTML file for every public route (`dist/about/index.html`, `dist/products/fs-erp/index.html` and so on), so GitHub Pages answers deep links with HTTP 200 and each page carries its own title, description and canonical. Unknown paths and `/console` still get the 404 fallback status, which is fine because they are not indexed.
 
 When you add a page or change a page's title or description, update `src/lib/route-meta.ts` and `public/sitemap.xml`. `npm test` fails if a shell and the rendered page disagree.
+
+## How the form mail is sent
+
+Contact, quote, newsletter and review notifications are sent by the Worker through **Cloudflare Email Routing** (the `MAIL` send_email binding in `workers/contact-form/wrangler.toml`). There is no third-party account or API key.
+
+- It delivers to `NOTIFY_TO` (the verified Gmail inbox). Email Routing can only deliver to addresses listed under Cloudflare Dashboard > Email > Email Routing > Destination addresses.
+- The sender shows as `forms@tophcomm.systems`; the customer's address is set as Reply-To, so replying in Gmail answers them.
+- Resend is an optional fallback and is used only if `RESEND_API_KEY` is set on the Worker.
+- If a send fails, the page shows a short code (for example `mail_unverified_inbox`). `FIX-FORM.bat` explains each code.

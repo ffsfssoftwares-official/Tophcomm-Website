@@ -68,8 +68,8 @@ build({
 build({
   file: "FIX-FORM.bat",
   title: "Tophcomm Systems - Fix the contact form",
-  banner: ["Tophcomm Systems ^| FS Softwares  -  fix the website contact form", "Changes only the email sending: Resend domain, its DNS records, and the mail key on the Worker."],
-  needs: ["Have ready: a Resend API key (resend.com ^> API Keys ^> Create API Key ^> Full access) and your Cloudflare API token.", "Takes about 10 minutes. Nothing you type is shown or saved."],
+  banner: ["Tophcomm Systems ^| FS Softwares  -  fix the website contact form", "Sends the form mail through Cloudflare Email Routing. No key, no Resend account, nothing to paste."],
+  needs: ["Have ready: nothing. You only click Allow in the browser tab that Wrangler opens (within two minutes).", "Takes about 3 minutes."],
   preset: "$h['FixForm']=$true; ",
   okLines: ["Finished. Send a test message from the Contact page. The log is in the go-live-logs folder."],
   failLines: ["Stopped. Read the message above, fix it, then double-click FIX-FORM.bat again."],

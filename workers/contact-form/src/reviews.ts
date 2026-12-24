@@ -17,6 +17,7 @@
  * Stored in the same KV namespace. Reviews hold a display name, a role, a company, a rating and text the reviewer chose to
  * publish. No email address, no IP address and no secret is stored with a review.
  */
+import { sendMail, type MailEnv } from "./mail";
 import { z } from "zod";
 import { cleanText } from "../../../shared/site-config";
 import { audit, randomHex, rateLimited, readJson, verifyTurnstile, type GuardEnv } from "./guards";
@@ -27,6 +28,8 @@ export interface ReviewEnv extends GuardEnv {
   MAIL_FROM?: string;
   MAIL_TO?: string;
   RESEND_API_KEY?: string;
+  MAIL?: MailEnv["MAIL"];
+  NOTIFY_TO?: string;
 }
 
 export type ReviewKind = "company" | "individual";
@@ -120,17 +123,10 @@ const putItem = (env: ReviewEnv, item: ReviewItem) =>
   env.FORMS_KV.put(`rev:item:${item.id}`, JSON.stringify(item), { metadata: { status: item.status, rating: item.rating, at: item.createdAt } satisfies ItemMeta });
 
 async function notify(env: ReviewEnv, label: string, rating: number): Promise<void> {
-  if (!env.RESEND_API_KEY || !env.MAIL_TO || !env.MAIL_FROM) return;
   try {
-    await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        from: `Tophcomm Forms <${env.MAIL_FROM}>`,
-        to: env.MAIL_TO.split(",").map((a) => a.trim()).filter(Boolean),
-        subject: "[tophcomm.systems] A review is waiting for your approval",
-        text: `${label} sent a ${rating}-star review. Approve or reject it in Console > Reviews.`,
-      }),
+    await sendMail(env, {
+      subject: "[tophcomm.systems] A review is waiting for your approval",
+      text: `${label} sent a ${rating}-star review. Approve or reject it in Console > Reviews.`,
     });
   } catch { /* best effort */ }
 }

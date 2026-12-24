@@ -1,3 +1,4 @@
+import { mailConfigured, sendMail, type MailEnv } from "./mail";
 import { z } from "zod";
 import { handleApi } from "./admin";
 import { rateLimited, verifyTurnstile } from "./guards";
@@ -28,7 +29,9 @@ export interface Env extends AccessEnv {
   RATE_LIMIT_PER_HOUR: string;
   FORMS_KV: KVNamespace;
   TURNSTILE_SECRET: string;
-  RESEND_API_KEY: string;
+  RESEND_API_KEY?: string;
+  MAIL?: MailEnv["MAIL"];
+  NOTIFY_TO?: string;
   IP_HASH_SALT: string;
 }
 
@@ -125,27 +128,9 @@ function renderEmail(kind: string, data: Record<string, unknown>): { subject: st
   };
 }
 
-/** Returns 0 when the mail was accepted, otherwise the HTTP status Resend answered with (or 599 if it could not be reached). */
-async function sendEmail(kind: string, data: Record<string, unknown>, env: Env): Promise<number> {
+async function sendEmail(kind: string, data: Record<string, unknown>, env: Env): Promise<string | null> {
   const mail = renderEmail(kind, data);
-  let res: Response;
-  try {
-    res = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      from: `Tophcomm Forms <${env.MAIL_FROM}>`,
-      to: env.MAIL_TO.split(",").map((a) => a.trim()).filter(Boolean),
-      reply_to: mail.replyTo,
-      subject: mail.subject,
-      html: mail.html,
-      text: mail.text,
-    }),
-  });
-  } catch {
-    return 599;
-  }
-  return res.ok ? 0 : res.status;
+  return sendMail(env, mail);
 }
 
 export default {
@@ -162,7 +147,7 @@ export default {
       return new Response(null, { status: 204, headers: corsHeaders(origin, env) });
     }
     if (url.pathname === "/health") {
-      return json({ ok: true, mail: Boolean(env.RESEND_API_KEY) }, 200, origin, env);
+      return json({ ok: true, mail: mailConfigured(env) }, 200, origin, env);
     }
     if (request.method !== "POST" || url.pathname !== "/submit") {
       return json({ ok: false }, 404, origin, env);
@@ -222,12 +207,12 @@ export default {
       await env.FORMS_KV.put(`nl:${data.email as string}`, new Date().toISOString());
     }
 
-    const failedStatus = await sendEmail(parsedEnvelope.kind, data, env);
-    if (failedStatus) {
+    const failedCode = await sendEmail(parsedEnvelope.kind, data, env);
+    if (failedCode) {
       // Log only the form kind and the mail provider's status code. Never log submitted personal data.
-      console.error(JSON.stringify({ event: "mail_failed", kind: parsedEnvelope.kind, status: failedStatus }));
+      console.error(JSON.stringify({ event: "mail_failed", kind: parsedEnvelope.kind, code: failedCode }));
       // A short code (for example mail_403 = sender domain not verified) helps diagnosis and reveals nothing sensitive.
-      return json({ ok: false, error: `mail_${failedStatus}` }, 502, origin, env);
+      return json({ ok: false, error: failedCode }, 502, origin, env);
     }
     return json({ ok: true }, 200, origin, env);
   },

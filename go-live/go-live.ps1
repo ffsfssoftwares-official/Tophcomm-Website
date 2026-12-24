@@ -17,7 +17,8 @@ param(
   [string]$Only = '',
   [switch]$Force,
   [switch]$CspReportOnly,
-  [switch]$FixForm
+  [switch]$FixForm,
+  [switch]$FixFormResend
 )
 
 $ErrorActionPreference = 'Stop'
@@ -83,7 +84,7 @@ function Stop-GoLive([string]$m, [string]$fix) {
   Write-Host ''
   Write-Bad $m
   if ($fix) { Write-Host "  What to do: $fix" -ForegroundColor Yellow }
-  if ($FixForm) { Write-Host '  Fix that, then run FIX-FORM.bat again.' -ForegroundColor Yellow } else { Write-Host '  Fix that, then run GO-LIVE.bat again. It resumes where it stopped.' -ForegroundColor Yellow }
+  if ($FixForm -or $FixFormResend) { Write-Host '  Fix that, then run FIX-FORM.bat again.' -ForegroundColor Yellow } else { Write-Host '  Fix that, then run GO-LIVE.bat again. It resumes where it stopped.' -ForegroundColor Yellow }
   throw 'GOLIVE_STOP'
 }
 
@@ -1416,6 +1417,101 @@ function Test-MailPath {
     return $false
   }
 }
+function Update-WorkerMailConfig([string]$toml) {
+  # The user replaces only the .bat, so an older wrangler.toml may lack the mail settings. Add them in place.
+  $t = [IO.File]::ReadAllText($toml)
+  $nl = if ($t -match "`r`n") { "`r`n" } else { "`n" }
+  $notify = [string](Cfg 'notifyTo' 'ffs.fssoftwares@gmail.com')
+  if ($notify -notmatch '^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$') { $notify = 'ffs.fssoftwares@gmail.com' }
+  $changed = $false
+  if ($t -notmatch '(?m)^\s*NOTIFY_TO\s*=') {
+    if ($t -match '(?m)^\[vars\]') {
+      $rxVars = New-Object Text.RegularExpressions.Regex('(?m)^\[vars\][ \t]*\r?\n')
+      $t = $rxVars.Replace($t, ('[vars]' + $nl + 'NOTIFY_TO = "' + $notify + '"' + $nl), 1)
+      $changed = $true
+    } else { Stop-GoLive 'wrangler.toml has no [vars] section.' 'Unzip the newest package over the folder, then run FIX-FORM.bat again.' }
+  }
+  if ($t -notmatch '(?m)^\[\[send_email\]\]') {
+    if (-not $t.EndsWith("`n")) { $t += $nl }
+    $t += $nl + '[[send_email]]' + $nl + 'name = "MAIL"' + $nl
+    $changed = $true
+  }
+  if ($changed) {
+    [IO.File]::WriteAllText($toml, $t, (New-Object Text.UTF8Encoding($false)))
+    Write-Ok 'wrangler.toml now has the Cloudflare mail settings'
+  } else { Write-Ok 'wrangler.toml already has the Cloudflare mail settings' }
+}
+
+function Restore-WorkerToml([string]$toml) {
+  # wrangler.toml loses its Cloudflare values when a newer package is unzipped over the folder. Put them back from the account.
+  if ((Get-Content -LiteralPath $toml -Raw) -notmatch 'REPLACE_WITH_KV_NAMESPACE_ID') { return }
+  Write-Host ''
+  Write-Info 'wrangler.toml has lost its Cloudflare values (a newer package was probably unzipped over the folder).'
+  Write-Info 'Restoring them from your Cloudflare account. This is the one place a Cloudflare API token is needed.'
+  [void](Ensure-CfToken)
+  $acctFix = [string](Get-State 'accountId' (Cfg 'cloudflareAccountId' ''))
+  if ($acctFix -notmatch $RxAcct) { $acctFix = Ask-Valid 'Cloudflare Account ID (32 characters, in the dashboard address after dash.cloudflare.com/)' '' $RxAcct 'It is 32 letters and numbers.' }
+  Set-State 'accountId' $acctFix
+  $env:CLOUDFLARE_API_TOKEN = $script:CfToken; $env:CLOUDFLARE_ACCOUNT_ID = $acctFix
+  try {
+    $rf = Invoke-Native 'node' @('scripts/cloudflare-bootstrap.mjs','--write-wrangler')
+    Must 'Restoring wrangler.toml from Cloudflare' $rf 'Read the error above. Usually a missing token permission (runbook step C3).'
+  } finally { Remove-Item Env:CLOUDFLARE_API_TOKEN -ErrorAction SilentlyContinue; Remove-Item Env:CLOUDFLARE_ACCOUNT_ID -ErrorAction SilentlyContinue }
+  if ((Get-Content -LiteralPath $toml -Raw) -match 'REPLACE_WITH_KV_NAMESPACE_ID') { Stop-GoLive 'wrangler.toml still has the KV placeholder after restoring.' 'Run GO-LIVE.bat -Only cloudflare, then run FIX-FORM.bat again.' }
+  Write-Ok 'wrangler.toml restored'
+}
+
+function Invoke-FixFormRouting {
+  Write-Phase 'FIX' 'Fix the website contact form (no mail key needed)'
+  Write-Host '  The form mail now goes out through Cloudflare Email Routing, which your domain already uses.'
+  Write-Host '  There is no Resend account, no API key and nothing to paste. The only step you do is click Allow in a browser tab.'
+  Write-Host '  It does not touch the website, GitHub or the domain settings.'
+  if ($Plan) { Write-PlanLine 'add the mail settings to wrangler.toml; sign in to Wrangler; wrangler deploy; check /health reports mail true'; return }
+  $toml = Join-Path $Root 'workers/contact-form/wrangler.toml'
+  if (-not (Test-Path -LiteralPath $toml)) { Stop-GoLive 'The Worker folder was not found.' 'Run FIX-FORM.bat from inside the unzipped project folder.' }
+  $wdir = Join-Path $Root 'workers/contact-form'
+  Write-Host ''
+  Write-Host '  Sign in to Wrangler now, while you are at the keyboard:' -ForegroundColor Yellow
+  Push-Location $wdir
+  try {
+    if (-not (Test-Path -LiteralPath (Join-Path $wdir 'node_modules/.bin'))) {
+      Must 'npm ci (Worker)' (Invoke-Native 'npm' @('ci','--no-audit','--no-fund')) 'Check your internet connection.'
+    }
+    if (-not (Ensure-WranglerLogin)) { Stop-GoLive 'Wrangler sign-in did not finish.' 'Run FIX-FORM.bat again. When the browser tab opens, click Allow within two minutes.' }
+  } finally { Pop-Location }
+  Restore-WorkerToml $toml
+  Update-WorkerMailConfig $toml
+
+  Push-Location $wdir
+  try {
+    Must 'Worker deploy' (Invoke-Native 'npx' @('wrangler','deploy')) 'If it names a route or zone problem, run GO-LIVE.bat -From cloudflare. If it names the send_email binding, turn on Email Routing for tophcomm.systems (Cloudflare Dashboard > Email > Email Routing) and run this again.'
+    Write-Ok 'Worker deployed with the Cloudflare mail binding'
+  } finally { Pop-Location }
+
+  Write-Info "Checking $FormsBase/health ..."
+  $mail = $false
+  for ($i = 0; $i -lt 10 -and -not $mail; $i++) {
+    try {
+      $x = Invoke-WebRequest -Uri "$FormsBase/health" -UseBasicParsing -TimeoutSec 15
+      $o = ConvertFrom-Json -InputObject $x.Content
+      if ($o.mail -eq $true) { $mail = $true }
+    } catch { }
+    if (-not $mail) { Start-Sleep -Seconds 6 }
+  }
+  if ($mail) { Write-Ok 'The Worker reports that mail is set up' } else { Write-Warn2 'The Worker did not report mail yet. Wait a minute and open the health address in a browser: it should show mail true.' }
+  Write-Host ''
+  Write-Host '  NOW TEST THE WEBSITE:' -ForegroundColor Green
+  Write-Host '   1. Open https://tophcomm.systems/contact and send yourself a test message.'
+  Write-Host '   2. It arrives in your Gmail inbox (check Spam once). The sender shows as forms@tophcomm.systems.'
+  Write-Host '   3. If the page still says it could not send, the website may be an older build: run GO-LIVE.bat -Only github,deploy so it shows a short code in brackets.'
+  Write-Host '      In the meantime press F12 > Network, send again, click the red submit line and read its Response.'
+  Write-Host '      A code (check that no key is in what you copy) tells me what to fix:'
+  Write-Host '        mail_unverified_inbox  Gmail is not a verified destination: Cloudflare Dashboard > Email > Email Routing > Destination addresses.'
+  Write-Host '        mail_sender            Email Routing is not enabled on tophcomm.systems (Email > Email Routing > Enable).'
+  Write-Host '        mail_not_set_up        the Worker has no mail settings: run FIX-FORM.bat again.'
+  Write-Host '        spam_check             the human check failed: reload the page and try again.'
+}
+
 function Invoke-FixForm {
   Write-Phase 'FIX' 'Fix the website contact form'
   Write-Host '  The form fails because the Worker has no Resend key, so it cannot send the email.'
@@ -1512,7 +1608,7 @@ try {
   foreach ($onlyName in @($Only -split '[,; ]+' | Where-Object { $_ })) {
     if ($Phases -notcontains $onlyName) { Stop-GoLive "Unknown phase '$onlyName'." ("Use one of: " + ($Phases -join ', ')) }
   }
-  if ($FixForm) { Invoke-FixForm } else {
+  if ($FixFormResend) { Invoke-FixForm } elseif ($FixForm) { Invoke-FixFormRouting } else {
     Show-Board
     Collect-Secrets
     foreach ($p in $Phases) {

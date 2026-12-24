@@ -129,15 +129,27 @@ const fixCmd = fixBat.slice(0, fixIdx).split("\r\n").find((l) => l.startsWith("p
 check("FIX-FORM.bat forces -FixForm and stays under cmd's line limit", !!fixCmd && /\$h\['FixForm'\]=\$true;/.test(fixCmd) && fixCmd.length < 4000);
 check("both launchers pass -From and -Only <value> through as values (a bare -Only would break the phase list)", [cmdLine, fixCmd].every((l) => l && /\$n -eq 'From' -or \$n -eq 'Only'/.test(l) && /\$h\[\$n\]=\$a\[\$k\]/.test(l)));
 check("FIX-FORM.bat exits before the embedded script and never echoes a key", /exit \/b %RC%\r\n$/.test(fixBat.slice(0, fixIdx)) && !/echo[^\r]*re_[A-Za-z0-9]{10}/.test(fixBat.slice(0, fixIdx)));
-check("-FixForm runs Invoke-FixForm instead of the phase loop", /\[switch\]\$FixForm/.test(ps) && /if \(\$FixForm\) \{ Invoke-FixForm \} else \{/.test(ps));
+check("-FixForm runs the key-free Email Routing fix, and -FixFormResend keeps the old Resend flow", /\[switch\]\$FixForm/.test(ps) && /if \(\$FixFormResend\) \{ Invoke-FixForm \} elseif \(\$FixForm\) \{ Invoke-FixFormRouting \} else \{/.test(ps));
 check("the form fix requires a Resend key (Enter does not skip; three bad tries stop)", /Ensure-ResendKey -Required/.test(ps) && /\[switch\]\$Required/.test(ps) && /if \(\$Required\) \{ Stop-GoLive 'No valid Resend key/.test(ps));
 const fixBody = ps.slice(ps.indexOf("function Invoke-FixForm"), ps.indexOf("# ================================================================== MAIN"));
 check("the form fix sets ONLY RESEND_API_KEY on the Worker and does not rotate other secrets", /RESEND_API_KEY = \$script:ResendKey/.test(fixBody) && !/TURNSTILE_SECRET|IP_HASH_SALT|Get-TurnstileSecret/.test(fixBody));
 check("the form fix runs the Resend domain and DNS step, deploys, then confirms /health reports mail true", /Phase-Email/.test(fixBody) && /wrangler','deploy/.test(fixBody) && /\/health/.test(fixBody) && /\.mail -eq \$true/.test(fixBody));
 check("the form fix tells the user how to test and to swap in a sending-only key later", /NOW TEST THE WEBSITE/.test(fixBody) && /Sending access/.test(fixBody));
-check("Stop-GoLive names the right batch file for each mode", /if \(\$FixForm\) \{ Write-Host '  Fix that, then run FIX-FORM\.bat again\./.test(ps));
+check("Stop-GoLive names the right batch file for each mode", /if \(\$FixForm -or \$FixFormResend\) \{ Write-Host '  Fix that, then run FIX-FORM\.bat again\./.test(ps));
+{
+  const rt = ps.slice(ps.indexOf("function Update-WorkerMailConfig"), ps.indexOf("function Invoke-FixForm {"));
+  const rf = ps.slice(ps.indexOf("function Invoke-FixFormRouting"), ps.indexOf("function Invoke-FixForm {"));
+  check("the default form fix needs no Resend key, no Resend call and never asks for a secret", !/Ensure-ResendKey|Phase-Email|Test-MailPath|Test-ResendKeyLive|Ask-Secret|Read-Hidden|RESEND_API_KEY|api\.resend\.com/.test(rf));
+  check("the default form fix signs in to Wrangler, deploys the Worker and checks /health reports mail true", /Ensure-WranglerLogin/.test(rf) && /wrangler','deploy/.test(rf) && /\/health/.test(rf) && /\.mail -eq \$true/.test(rf));
+  check("the form fix adds NOTIFY_TO and the send_email MAIL binding to an older wrangler.toml in place", /function Update-WorkerMailConfig/.test(rt) && /NOTIFY_TO/.test(rt) && /\[\[send_email\]\]/.test(rt) && /name = "MAIL"/.test(rt) && /WriteAllText/.test(rt));
+  check("the vars section is patched with the Regex instance Replace (the static overload has no count)", /New-Object Text\.RegularExpressions\.Regex/.test(rt) && !/\[regex\]::Replace/.test(rt));
+  check("wrangler.toml is written without a byte order mark so the TOML parser accepts it", /UTF8Encoding\(\$false\)/.test(rt));
+  check("a reset wrangler.toml is restored from Cloudflare first (the only step that needs a token), before the mail settings are added", /function Restore-WorkerToml/.test(rt) && rf.indexOf("Restore-WorkerToml") > -1 && rf.indexOf("Restore-WorkerToml") < rf.indexOf("Update-WorkerMailConfig"));
+  check("the form fix explains each mail failure code and what to do", ["mail_unverified_inbox","mail_sender","mail_not_set_up","spam_check"].every((c) => rf.includes(c)));
+  check("the form fix tells the user to deploy the site if the page shows no code", /GO-LIVE\.bat -Only github,deploy/.test(rf));
+}
 const workerSrc = readFileSync("workers/contact-form/src/index.ts", "utf8");
-check("the Worker /health reports only a boolean for the mail key, never the key", /mail: Boolean\(env\.RESEND_API_KEY\)/.test(workerSrc) && !/mail: env\.RESEND_API_KEY/.test(workerSrc));
+check("the Worker /health reports only a boolean for mail, never a key or an address", /mail: mailConfigured\(env\)/.test(workerSrc) && !/mail: env\.RESEND_API_KEY/.test(workerSrc) && !/mail: env\.NOTIFY_TO/.test(workerSrc));
 
 console.log(fails ? `\n${fails} go-live check(s) FAILED` : "\nGo-live static checks passed");
 process.exit(fails ? 1 : 0);

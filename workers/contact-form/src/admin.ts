@@ -30,6 +30,8 @@ export interface ApiEnv extends AccessEnv {
   MAIL_FROM?: string;
   MAIL_TO?: string;
   RESEND_API_KEY?: string;
+  MAIL?: { send(message: unknown): Promise<void> };
+  NOTIFY_TO?: string;
 }
 
 const MAX_IMAGE_BYTES = 1_500_000;
