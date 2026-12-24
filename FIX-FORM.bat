@@ -1358,6 +1358,42 @@ function Collect-Secrets {
 }
 
 # ================================================================== FORM FIX (FIX-FORM.bat)
+function Test-MailPath {
+  # Asks Resend directly (with the key held in memory) whether the sender domain is verified, then sends one real test email.
+  # This shows the exact reason when the website form still fails, without anyone reading server logs.
+  Write-Host ''
+  Write-Info 'Testing the mail path directly with Resend (so we know whether mail is the problem) ...'
+  $verified = $false
+  $dm = $null
+  $list = Resend 'GET' '/domains' -AllowFail
+  if ($list -and $list.data) { $dm = @($list.data | Where-Object { $_.name -eq $Domain })[0] }
+  if (-not $dm) {
+    Write-Bad "Resend does not list $Domain on this account. The form cannot send until the domain is added and verified."
+  } else {
+    $det = Resend 'GET' "/domains/$($dm.id)" -AllowFail
+    $st = if ($det) { "$($det.status)" } else { "$($dm.status)" }
+    if ($st -eq 'verified') { $verified = $true; Write-Ok "Resend shows $Domain as verified" }
+    else {
+      Write-Bad "Resend shows $Domain as '$st'. Resend refuses to send from forms@$Domain until it is verified, and that is why the form fails."
+      if ($det -and $det.records) {
+        foreach ($r in $det.records) { if ("$($r.status)" -ne 'verified') { Write-Host ("     still waiting: {0} {1}  ({2})" -f $r.type, $r.name, $r.status) -ForegroundColor Yellow } }
+      }
+      Write-Host '     What to do: in Cloudflare > DNS, the records above must exist with the grey cloud (DNS only). Then run FIX-FORM.bat again, or click Verify on the domain in the Resend dashboard.' -ForegroundColor Yellow
+      [void](Resend 'POST' "/domains/$($dm.id)/verify" -AllowFail)
+    }
+  }
+  $body = @{ from = "Tophcomm Forms <forms@$Domain>"; to = @("sales@$Domain"); subject = 'Tophcomm mail test'; text = 'If you can read this, the website form can email you.' }
+  $p = @{ Method = 'POST'; Uri = "$ResendBase/emails"; Headers = @{ Authorization = "Bearer $($script:ResendKey)" }; ContentType = 'application/json'; Body = (ConvertTo-Json -InputObject $body -Compress); ErrorAction = 'Stop' }
+  try {
+    [void](Invoke-RestMethod @p)
+    Write-Ok "Resend accepted a test email from forms@$Domain to sales@$Domain. Check your Gmail (and Spam) in a minute."
+    return $true
+  } catch {
+    Write-Bad ("Resend refused the test email: " + (Read-ApiError $_))
+    if (-not $verified) { Write-Host '     This matches the unverified domain above.' -ForegroundColor Yellow }
+    return $false
+  }
+}
 function Invoke-FixForm {
   Write-Phase 'FIX' 'Fix the website contact form'
   Write-Host '  The form fails because the Worker has no Resend key, so it cannot send the email.'
@@ -1427,11 +1463,12 @@ function Invoke-FixForm {
     if (-not $mail) { Start-Sleep -Seconds 6 }
   }
   if ($mail) { Write-Ok 'The Worker reports that a mail key is set' } else { Write-Warn2 'The Worker did not report a mail key yet. Wait a minute and open the health address in a browser: it should show mail true.' }
+  $mailOk = Test-MailPath
   Write-Host ''
-  Write-Host '  NOW TEST IT:' -ForegroundColor Green
+  if ($mailOk) { Write-Host '  NOW TEST THE WEBSITE:' -ForegroundColor Green } else { Write-Host '  The mail path is NOT working yet. Fix the item above first, then test the website:' -ForegroundColor Yellow }
   Write-Host '   1. Open https://tophcomm.systems/contact and send yourself a test message.'
   Write-Host '   2. It goes from forms@tophcomm.systems to sales@tophcomm.systems, which forwards to your Gmail. Check the Spam folder too.'
-  Write-Host '   3. If the page still says it could not send, copy the lines above (check that no key is in them) and send them to me.'
+  Write-Host '   3. If the page still says it could not send, note the code in brackets on the page, for example (code: spam_check), and send it to me with the lines above (check that no key is in them).'
   Write-Host ''
   Write-Host '  Tidy-up for later: once it works, create a second Resend key limited to Sending access for tophcomm.systems,'
   Write-Host '  set it with: cd workers\contact-form ; npx wrangler secret put RESEND_API_KEY   then delete the Full access key in Resend.'

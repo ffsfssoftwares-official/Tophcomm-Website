@@ -118,7 +118,8 @@ const BUILD_ENV = {
   formsEndpoint:
     (import.meta.env.VITE_FORMS_ENDPOINT as string | undefined) || "https://forms.tophcomm.systems",
   analyticsToken: (import.meta.env.VITE_CF_ANALYTICS_TOKEN as string | undefined) ?? "",
-  calLink: (import.meta.env.VITE_CAL_LINK as string | undefined) || "tophcomm/discovery-call",
+  // Empty until a real Cal.com event exists (Console > Integrations or VITE_CAL_LINK). The booking dialog shows email options meanwhile.
+  calLink: (import.meta.env.VITE_CAL_LINK as string | undefined) || "",
   ga4Id: (import.meta.env.VITE_GA4_ID as string | undefined) ?? "",
 };
 /** Build-time defaults. The console's integrations settings win when set. */

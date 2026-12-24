@@ -1,5 +1,6 @@
 import { useRef } from "react";
-import { CalendarDays, ExternalLink } from "lucide-react";
+import { Link } from "react-router-dom";
+import { CalendarDays, ExternalLink, Mail } from "lucide-react";
 import { ENV, SITE } from "@/config";
 import { useUI } from "@/context/UIContext";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -8,6 +9,7 @@ import { Button } from "@/components/ui/button";
 /** Cal.com booking embed. The iframe is only mounted when the dialog is open (no third-party load otherwise). */
 export function BookingDialog() {
   const { bookingOpen, setBookingOpen } = useUI();
+  const configured = ENV.calLink.trim().length > 0;
   const base = `https://cal.com/${ENV.calLink.replace(/^\/+/, "")}`;
   const embedSrc = `${base}?embed=true&theme=dark&layout=month_view`;
   const contentRef = useRef<HTMLDivElement | null>(null);
@@ -28,32 +30,54 @@ export function BookingDialog() {
           <DialogTitle className="flex items-center gap-2">
             <CalendarDays className="h-5 w-5 text-primary" aria-hidden="true" /> Book a call
           </DialogTitle>
-          <DialogDescription>Pick a time that suits you. Prefer email? Write to {SITE.emails.hello}.</DialogDescription>
+          <DialogDescription>
+            {configured ? `Pick a time that suits you. Prefer email? Write to ${SITE.emails.hello}.` : "Tell us when suits you and we will confirm a time by email."}
+          </DialogDescription>
         </DialogHeader>
-        <div className="h-[70vh] min-h-[420px] w-full overflow-hidden bg-muted/30">
-          {bookingOpen && (
-            <iframe
-              title="Book a call with Tophcomm Systems"
-              src={embedSrc}
-              className="h-full w-full border-0"
-              loading="lazy"
-              // Some embeds grab focus when they finish loading; hand it back so Escape and the close button keep working.
-              onLoad={(event) => {
-                if (document.activeElement === event.currentTarget) contentRef.current?.focus();
-              }}
-              referrerPolicy="strict-origin-when-cross-origin"
-              sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
-            />
-          )}
-        </div>
-        <div className="flex items-center justify-between gap-3 px-6 pb-5">
-          <p className="text-xs font-light text-muted-foreground">Calendar not loading?</p>
-          <Button asChild variant="outline" size="sm">
-            <a href={base} target="_blank" rel="noopener noreferrer">
-              Open in new tab <ExternalLink />
-            </a>
-          </Button>
-        </div>
+        {configured ? (
+          <>
+            <div className="h-[70vh] min-h-[420px] w-full overflow-hidden bg-muted/30">
+              {bookingOpen && (
+                <iframe
+                  title="Book a call with Tophcomm Systems"
+                  src={embedSrc}
+                  className="h-full w-full border-0"
+                  loading="lazy"
+                  // Some embeds grab focus when they finish loading; hand it back so Escape and the close button keep working.
+                  onLoad={(event) => {
+                    if (document.activeElement === event.currentTarget) contentRef.current?.focus();
+                  }}
+                  referrerPolicy="strict-origin-when-cross-origin"
+                  sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
+                />
+              )}
+            </div>
+            <div className="flex items-center justify-between gap-3 px-6 pb-5">
+              <p className="text-xs font-light text-muted-foreground">Calendar not loading?</p>
+              <Button asChild variant="outline" size="sm">
+                <a href={base} target="_blank" rel="noopener noreferrer">
+                  Open in new tab <ExternalLink />
+                </a>
+              </Button>
+            </div>
+          </>
+        ) : (
+          <div className="space-y-4 px-6 pb-6" data-testid="booking-fallback">
+            <p className="font-light text-muted-foreground">
+              Online booking is being set up. The quickest way to book a discovery call is to email us two or three times that suit you, with your time zone.
+            </p>
+            <div className="flex flex-wrap gap-3">
+              <Button asChild>
+                <a href={`mailto:${SITE.emails.sales}?subject=${encodeURIComponent("Discovery call request")}`}>
+                  <Mail /> Email {SITE.emails.sales}
+                </a>
+              </Button>
+              <Button asChild variant="outline">
+                <Link to="/contact" onClick={() => setBookingOpen(false)}>Send a message instead</Link>
+              </Button>
+            </div>
+          </div>
+        )}
       </DialogContent>
     </Dialog>
   );

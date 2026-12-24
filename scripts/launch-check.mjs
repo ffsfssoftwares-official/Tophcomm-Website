@@ -22,7 +22,7 @@ add("INFO", !/Role title is sample copy/.test(read("src/data/team.ts")), "Team t
 
 add("BLOCKER", !read("workers/contact-form/wrangler.toml").includes("REPLACE_WITH_KV_NAMESPACE_ID"), "Worker KV namespace id set (forms, rate limiting and the console need it)", "npm run cloudflare:bootstrap, or: wrangler kv namespace create FORMS_KV, then paste the id into workers/contact-form/wrangler.toml");
 add("INFO", !!process.env.VITE_TURNSTILE_SITE_KEY, "Turnstile site key set as an Actions variable (or in Console > Integrations)", "Forms cannot verify visitors until one of the two is set");
-add("INFO", !!process.env.VITE_CAL_LINK && process.env.VITE_CAL_LINK !== "tophcomm/discovery-call", "Cal.com booking link is a real event (or set in Console > Integrations)", "Create the event, set username/slug");
+add("INFO", !!process.env.VITE_CAL_LINK && true, "Cal.com booking link is a real event (or set in Console > Integrations)", "Create the event, set username/slug");
 add("INFO", !!process.env.VITE_DESIGN, "Final design concept pinned at build (VITE_DESIGN), or chosen in Console > Design studio", "Until chosen, the built-in Facet Glass design is used");
 add("INFO", process.env.VITE_SITE_LIVE !== "false", "Site is set to be indexed (the deploy workflow defaults VITE_SITE_LIVE to true)", "Set the Actions variable VITE_SITE_LIVE=false to hold the site back as noindex");
 

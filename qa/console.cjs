@@ -512,6 +512,19 @@ const fullConfig = () => {
     await ctx.close();
   }
 
+  // ---------- J2. Booking: a configured Cal.com link embeds the calendar
+  {
+    const c = blank(); c.version = 2; c.updatedAt = "2026-12-24T00:00:00.000Z"; c.integrations.calLink = "acme/intro";
+    const { ctx } = await mk({ published: c }); const p = await ctx.newPage();
+    await p.goto(BASE + "/", { waitUntil: "domcontentloaded" });
+    await p.getByRole("button", { name: "Book a Call", exact: true }).click();
+    await p.waitForSelector('iframe[title^="Book a call"]', { timeout: 5000 });
+    const src = await p.locator('iframe[title^="Book a call"]').getAttribute("src");
+    check("booking: a console Cal.com link is embedded", (src || "").startsWith("https://cal.com/acme/intro?"), src);
+    check("booking: the email fallback is not shown when a link is set", await p.getByTestId("booking-fallback").count() === 0);
+    await ctx.close();
+  }
+
   // ---------- I. Console on a phone
   {
     const { ctx } = await mk({}, { viewport: { width: 390, height: 844 } });

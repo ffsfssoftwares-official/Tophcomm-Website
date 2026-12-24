@@ -71,7 +71,7 @@ async function newCtx(browser, opts = {}) {
     await page.goto(BASE + "/", { waitUntil: "domcontentloaded" });
     await page.getByRole("button", { name: "Book a Call", exact: true }).click();
     await page.waitForSelector('[role="dialog"]');
-    check("Book a Call opens Cal dialog with iframe", (await page.locator('iframe[title^="Book a call"]').count()) === 1);
+    check("Book a Call without a Cal.com link shows email options and no broken embed", (await page.getByTestId("booking-fallback").count()) === 1 && (await page.locator('iframe[title^="Book a call"]').count()) === 0 && (await page.locator('a[href^="mailto:"]').filter({ hasText: "Email" }).count()) >= 1);
     await page.waitForTimeout(1500);
     await page.keyboard.press("Escape");
     await page.waitForTimeout(300);

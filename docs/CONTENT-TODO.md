@@ -17,7 +17,7 @@ those sections are built but hidden by flags in `src/config.ts` until you supply
 | 6 | Insight articles (3) | `src/data/insights.ts` | Starter editorial written for the launch. Review and edit, or replace. |
 | 7 | Legal pages | `src/pages/Privacy.tsx`, `Terms.tsx`, `Cookies.tsx` | Working drafts aligned to RA 10173 / GDPR principles. **Have counsel review.** Add legal entity name and registration details if required. |
 | 8 | Email addresses | `src/config.ts` | `hello@ sales@ support@ security@tophcomm.systems` must exist (Cloudflare Email Routing). |
-| 9 | Cal.com link | `VITE_CAL_LINK` (default `tophcomm/discovery-call`) | Create the Cal.com event and set the real `username/slug`. |
+| 9 | Cal.com link | `VITE_CAL_LINK` (empty until the event exists; the booking dialog shows email options meanwhile) | Create the Cal.com event and set the real `username/slug`. |
 | 10 | Turnstile site key | `VITE_TURNSTILE_SITE_KEY` | Without it the Cloudflare **test** key is used and forms will not verify in production. |
 | 11 | Analytics token | `VITE_CF_ANALYTICS_TOKEN` | Optional. Empty = analytics disabled. |
 | 12 | Social profile links | `src/config.ts` → `SITE.socials` | Empty = hidden. Add only verified profiles. |

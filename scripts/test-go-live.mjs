@@ -18,6 +18,12 @@ check("GO-LIVE.bat is ASCII only", !/[^\x00-\x7F]/.test(bat));
   check("FIX-FORM restores wrangler.toml only after the token is accepted", fix.indexOf("Ensure-CfToken") > -1 && fix.indexOf("Ensure-CfToken") < fix.indexOf("Restoring wrangler.toml from Cloudflare"));
   check("FIX-FORM still refuses to deploy if the placeholder survives the restore", /still has the KV placeholder after restoring/.test(fix));
 }
+{
+  const mp = ps.slice(ps.indexOf("function Test-MailPath"), ps.indexOf("function Invoke-FixForm"));
+  check("FIX-FORM checks the Resend domain status and sends a real test email itself", /\/domains/.test(mp) && /\/emails/.test(mp) && /verified/.test(mp) && /Tophcomm mail test/.test(mp));
+  check("the mail test never prints the key", !/Write-(Host|Info|Ok|Bad)[^\n]*ResendKey/.test(mp));
+  check("FIX-FORM runs the mail test after the health check", ps.indexOf("$mailOk = Test-MailPath") > ps.indexOf("Checking $FormsBase/health"));
+}
 check("go-live.ps1 is ASCII only", !/[^\x00-\x7F]/.test(ps));
 check("-Only runs just the named phases (for example email,worker) and rejects unknown names", /\[string\]\$Only = ''/.test(ps) && /if \(\$Only\) \{ return \(@\(\$Only -split/.test(ps) && /Unknown phase '\$onlyName'/.test(ps));
 check("no function assigns a local variable named like a script-level one (PowerShell names are case-insensitive and callees see the caller's locals)", !/^[ \t]+\$(state|config|domain|root|phases|results|logdir|statefile|configfile|yes|plan|force|from)[ \t]*(=|\+=)/im.test(ps));
@@ -116,7 +122,7 @@ check("the form fix requires a Resend key (Enter does not skip; three bad tries 
 const fixBody = ps.slice(ps.indexOf("function Invoke-FixForm"), ps.indexOf("# ================================================================== MAIN"));
 check("the form fix sets ONLY RESEND_API_KEY on the Worker and does not rotate other secrets", /RESEND_API_KEY = \$script:ResendKey/.test(fixBody) && !/TURNSTILE_SECRET|IP_HASH_SALT|Get-TurnstileSecret/.test(fixBody));
 check("the form fix runs the Resend domain and DNS step, deploys, then confirms /health reports mail true", /Phase-Email/.test(fixBody) && /wrangler','deploy/.test(fixBody) && /\/health/.test(fixBody) && /\.mail -eq \$true/.test(fixBody));
-check("the form fix tells the user how to test and to swap in a sending-only key later", /NOW TEST IT/.test(fixBody) && /Sending access/.test(fixBody));
+check("the form fix tells the user how to test and to swap in a sending-only key later", /NOW TEST THE WEBSITE/.test(fixBody) && /Sending access/.test(fixBody));
 check("Stop-GoLive names the right batch file for each mode", /if \(\$FixForm\) \{ Write-Host '  Fix that, then run FIX-FORM\.bat again\./.test(ps));
 const workerSrc = readFileSync("workers/contact-form/src/index.ts", "utf8");
 check("the Worker /health reports only a boolean for the mail key, never the key", /mail: Boolean\(env\.RESEND_API_KEY\)/.test(workerSrc) && !/mail: env\.RESEND_API_KEY/.test(workerSrc));

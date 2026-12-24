@@ -43,9 +43,14 @@ export async function submitForm(
     if (res.status === 429) {
       return { ok: false, message: "Too many requests. Please wait a while and try again." };
     }
+    let code = "";
+    try {
+      const body = await res.json();
+      if (typeof body?.error === "string" && /^[a-z0-9_]{2,24}$/.test(body.error)) code = body.error;
+    } catch { /* no body */ }
     return {
       ok: false,
-      message: `We could not send your message. Please email ${SITE.emails.hello} directly.`,
+      message: `We could not send your message. Please email ${SITE.emails.hello} directly.${code ? ` (code: ${code})` : ""}`,
     };
   } catch {
     return {

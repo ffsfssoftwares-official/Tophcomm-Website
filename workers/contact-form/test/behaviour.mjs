@@ -59,6 +59,22 @@ await t("valid newsletter -> 200", () => post({ kind: "newsletter", turnstileTok
 console.log("      newsletter stored in KV:", kv.has("nl:c@example.com"));
 mailOk = false;
 await t("mail provider failure -> 502", () => post(env1(), { ip: "6.6.6.6" }), 502);
+{
+  const r = await post(env1(), { ip: "6.6.6.7" }); const b = await r.json();
+  const ok = b.error === "mail_500" && !JSON.stringify(b).includes("Ana") && !JSON.stringify(b).includes("example.com");
+  console.log((ok ? "PASS" : "FAIL") + "  mail failure returns a short code and no submitted data | " + JSON.stringify(b)); ok ? pass++ : fail++;
+  const bad = await (await post(env1({ turnstileToken: "x" }), { ip: "6.6.6.8" })).json().catch(() => ({}));
+}
+turnstileOk = false;
+{
+  const b = await (await post(env1(), { ip: "6.6.6.9" })).json();
+  console.log((b.error === "spam_check" ? "PASS" : "FAIL") + "  failed Turnstile returns code spam_check | " + JSON.stringify(b)); b.error === "spam_check" ? pass++ : fail++;
+}
+turnstileOk = true;
+{
+  const b = await (await post(env1(), { ip: "6.6.7.1", origin: "https://evil.example" })).json();
+  console.log((b.error === "origin" ? "PASS" : "FAIL") + "  wrong origin returns code origin | " + JSON.stringify(b)); b.error === "origin" ? pass++ : fail++;
+}
 mailOk = true;
 for (let i = 0; i < 5; i++) await post(env1(), { ip: "9.9.9.9" });
 await t("6th request from same IP in the hour -> 429", () => post(env1(), { ip: "9.9.9.9" }), 429);

@@ -125,9 +125,12 @@ function renderEmail(kind: string, data: Record<string, unknown>): { subject: st
   };
 }
 
-async function sendEmail(kind: string, data: Record<string, unknown>, env: Env): Promise<boolean> {
+/** Returns 0 when the mail was accepted, otherwise the HTTP status Resend answered with (or 599 if it could not be reached). */
+async function sendEmail(kind: string, data: Record<string, unknown>, env: Env): Promise<number> {
   const mail = renderEmail(kind, data);
-  const res = await fetch("https://api.resend.com/emails", {
+  let res: Response;
+  try {
+    res = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -139,7 +142,10 @@ async function sendEmail(kind: string, data: Record<string, unknown>, env: Env):
       text: mail.text,
     }),
   });
-  return res.ok;
+  } catch {
+    return 599;
+  }
+  return res.ok ? 0 : res.status;
 }
 
 export default {
@@ -163,22 +169,22 @@ export default {
     }
     // Browsers always send Origin on cross-origin POST. Reject anything else.
     if (!origin || !allowed.includes(origin)) {
-      return json({ ok: false }, 403, origin, env);
+      return json({ ok: false, error: "origin" }, 403, origin, env);
     }
     if (!(request.headers.get("Content-Type") ?? "").toLowerCase().startsWith("application/json")) {
-      return json({ ok: false }, 415, origin, env);
+      return json({ ok: false, error: "type" }, 415, origin, env);
     }
     const declared = Number(request.headers.get("Content-Length") ?? "0");
-    if (declared > MAX_BODY_BYTES) return json({ ok: false }, 413, origin, env);
+    if (declared > MAX_BODY_BYTES) return json({ ok: false, error: "size" }, 413, origin, env);
 
     const raw = await request.text();
-    if (new TextEncoder().encode(raw).length > MAX_BODY_BYTES) return json({ ok: false }, 413, origin, env);
+    if (new TextEncoder().encode(raw).length > MAX_BODY_BYTES) return json({ ok: false, error: "size" }, 413, origin, env);
 
     let parsedEnvelope: z.infer<typeof envelope>;
     try {
       parsedEnvelope = envelope.parse(JSON.parse(raw));
     } catch {
-      return json({ ok: false }, 400, origin, env);
+      return json({ ok: false, error: "bad_request" }, 400, origin, env);
     }
 
     const ip = request.headers.get("CF-Connecting-IP") ?? "0.0.0.0";
@@ -191,15 +197,15 @@ export default {
     const minFill = Number(env.MIN_FILL_MS) || 3000;
     const elapsed = Date.now() - parsedEnvelope.startedAt;
     if (elapsed < minFill || elapsed > 1000 * 60 * 60 * 24) {
-      return json({ ok: false }, 400, origin, env);
+      return json({ ok: false, error: "too_fast" }, 400, origin, env);
     }
 
     if (await rateLimited(ip, env)) {
-      return json({ ok: false }, 429, origin, env, { "Retry-After": "3600" });
+      return json({ ok: false, error: "rate" }, 429, origin, env, { "Retry-After": "3600" });
     }
 
     if (!(await verifyTurnstile(parsedEnvelope.turnstileToken, ip, env))) {
-      return json({ ok: false }, 403, origin, env);
+      return json({ ok: false, error: "spam_check" }, 403, origin, env);
     }
 
     let data: Record<string, unknown>;
@@ -208,7 +214,7 @@ export default {
       else if (parsedEnvelope.kind === "quote") data = quoteSchema.parse(parsedEnvelope.data);
       else data = newsletterSchema.parse(parsedEnvelope.data);
     } catch {
-      return json({ ok: false }, 422, origin, env);
+      return json({ ok: false, error: "invalid" }, 422, origin, env);
     }
 
     if (parsedEnvelope.kind === "newsletter") {
@@ -216,11 +222,12 @@ export default {
       await env.FORMS_KV.put(`nl:${data.email as string}`, new Date().toISOString());
     }
 
-    const sent = await sendEmail(parsedEnvelope.kind, data, env);
-    if (!sent) {
-      // Log only the form kind. Never log submitted personal data.
-      console.error(JSON.stringify({ event: "mail_failed", kind: parsedEnvelope.kind }));
-      return json({ ok: false }, 502, origin, env);
+    const failedStatus = await sendEmail(parsedEnvelope.kind, data, env);
+    if (failedStatus) {
+      // Log only the form kind and the mail provider's status code. Never log submitted personal data.
+      console.error(JSON.stringify({ event: "mail_failed", kind: parsedEnvelope.kind, status: failedStatus }));
+      // A short code (for example mail_403 = sender domain not verified) helps diagnosis and reveals nothing sensitive.
+      return json({ ok: false, error: `mail_${failedStatus}` }, 502, origin, env);
     }
     return json({ ok: true }, 200, origin, env);
   },
