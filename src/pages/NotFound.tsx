@@ -1,11 +1,15 @@
-import { Link } from "react-router-dom";
+import { useEffect } from "react";
+import { Link, useLocation } from "react-router-dom";
 import { ArrowRight, Home, Search } from "lucide-react";
 import { Seo } from "@/components/Seo";
 import { Button } from "@/components/ui/button";
 import { useUI } from "@/context/UIContext";
+import { track } from "@/lib/track";
 
 export default function NotFound() {
   const { setSearchOpen } = useUI();
+  const { pathname } = useLocation();
+  useEffect(() => { track("not_found", pathname.slice(0, 60)); }, [pathname]);
   return (
     <section className="relative flex min-h-screen items-center overflow-hidden bg-hero-bg pt-24">
       <Seo title="Page not found" path="/404" noindex />

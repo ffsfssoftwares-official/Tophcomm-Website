@@ -30,6 +30,12 @@ export default function Privacy() {
         <li>
           <strong>Optional visit analytics</strong> from Google Analytics, only if it is switched on for this site and you choose &ldquo;Allow analytics&rdquo;. It is never loaded if your browser sends Global Privacy Control or Do Not Track, and you can withdraw consent any time with &ldquo;Analytics settings&rdquo; in the footer.
         </li>
+        <li>
+          <strong>Our own visit statistics</strong>, counted on our own systems without cookies or any other storage in your browser: the pages you view, how long you stay, how you arrived (for example a search engine or campaign link), your approximate location (country, region and city), the network name of your connection, and your browser, operating system, device type, language and screen size. We do not store your IP address or your raw browser details. They are combined with a secret that changes every day and turned into a one-way code, so we cannot recognise you from one day to the next. We do not record visitors whose browser sends Global Privacy Control or Do Not Track.
+        </li>
+        <li>
+          <strong>If you use the AI assistant</strong>: the messages you type are sent to an AI service to produce a reply and are not stored by us. We keep only counts, such as how many messages were answered. If you choose &ldquo;Talk to a person&rdquo;, we receive the name, email address and message you enter, and the conversation only if you tick the box to include it.
+        </li>
       </ul>
       <p>We do not use advertising cookies and we do not sell personal data.</p>
 
@@ -47,12 +53,13 @@ export default function Privacy() {
         <li>GitHub: hosting of the static website files. Form submissions do not pass through GitHub.</li>
         <li>An email delivery provider that forwards form submissions to our inbox.</li>
         <li>Cal.com, only if you choose to book a call (loaded when you open the booking dialog).</li>
+        <li>Cloudflare Workers AI (or, if we switch it on, Anthropic) to write the AI assistant's replies. They process the messages you send the assistant for that purpose.</li>
       </ul>
       <p>Some providers operate outside the Philippines, so data may be transferred internationally with appropriate safeguards.</p>
 
       <h2>5. How long we keep it</h2>
       <p>
-        We keep enquiries for as long as needed to respond and for up to 24 months afterwards, unless a client relationship requires longer. Newsletter subscriptions are kept until you unsubscribe. Technical logs are kept by our providers for short, security-related periods.
+        We keep enquiries for as long as needed to respond and for up to 24 months afterwards, unless a client relationship requires longer. Newsletter subscriptions are kept until you unsubscribe. Our own visit statistics are kept for up to 400 days and then deleted automatically. Technical logs are kept by our providers for short, security-related periods.
       </p>
 
       <h2>6. Your rights</h2>

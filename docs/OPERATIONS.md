@@ -68,3 +68,7 @@ Contact, quote, newsletter and review notifications are sent by the Worker throu
 - The sender shows as `forms@tophcomm.systems`; the customer's address is set as Reply-To, so replying in Gmail answers them.
 - Resend is an optional fallback and is used only if `RESEND_API_KEY` is set on the Worker.
 - If a send fails, the page shows a short code (for example `mail_unverified_inbox`). `FIX-FORM.bat` explains each code.
+
+## AI employee and analytics
+
+Weekly: open Console > Insights, clear anything odd, and check the hand-overs arrived by email. Monthly: ask Toph five real questions, and edit the extra knowledge or prompt in Console > AI employee if an answer is off. If the assistant misbehaves, switch it off in the console first, then investigate. Details and limits are in `docs/AI-AND-ANALYTICS.md`.

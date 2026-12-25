@@ -3,6 +3,9 @@ import { z } from "zod";
 import { handleApi } from "./admin";
 import { rateLimited, verifyTurnstile } from "./guards";
 import type { AccessEnv } from "./jwt";
+import type { InsightsEnv } from "./insights-env";
+import { purgeOld } from "./analytics";
+import { chatReady } from "./chat";
 
 // Workers disallow eval; skip zod's JIT probe entirely.
 z.config({ jitless: true });
@@ -21,7 +24,7 @@ z.config({ jitless: true });
  *  8. Generic responses, no PII in logs
  */
 
-export interface Env extends AccessEnv {
+export interface Env extends AccessEnv, InsightsEnv {
   ALLOWED_ORIGINS: string;
   MAIL_FROM: string;
   MAIL_TO: string;
@@ -147,7 +150,7 @@ export default {
       return new Response(null, { status: 204, headers: corsHeaders(origin, env) });
     }
     if (url.pathname === "/health") {
-      return json({ ok: true, mail: mailConfigured(env) }, 200, origin, env);
+      return json({ ok: true, mail: mailConfigured(env), analytics: Boolean(env.DB), chat: chatReady(env) }, 200, origin, env);
     }
     if (request.method !== "POST" || url.pathname !== "/submit") {
       return json({ ok: false }, 404, origin, env);
@@ -215,5 +218,9 @@ export default {
       return json({ ok: false, error: failedCode }, 502, origin, env);
     }
     return json({ ok: true }, 200, origin, env);
+  },
+  // Daily clean-up: analytics rows older than 400 days are deleted.
+  async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    ctx.waitUntil(purgeOld(env).then(() => undefined, () => undefined));
   },
 } satisfies ExportedHandler<Env>;

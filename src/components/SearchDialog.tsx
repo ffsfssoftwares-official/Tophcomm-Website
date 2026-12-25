@@ -7,6 +7,7 @@ import { useUI } from "@/context/UIContext";
 import { searchSite, type SearchKind } from "@/lib/search";
 import { Dialog, DialogDescription, DialogOverlay, DialogPortal, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
+import { track } from "@/lib/track";
 
 const KIND_TONE: Record<SearchKind, string> = {
   Service: "text-blue-text",
@@ -26,6 +27,7 @@ export function SearchDialog() {
   useEffect(() => {
     if (!searchOpen) setQuery("");
   }, [searchOpen]);
+  useEffect(() => { if (searchOpen) track("search_open"); }, [searchOpen]);
 
   const go = (to: string) => {
     setSearchOpen(false);

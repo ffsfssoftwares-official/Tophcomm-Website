@@ -74,3 +74,13 @@ build({
   okLines: ["Finished. Send a test message from the Contact page. The log is in the go-live-logs folder."],
   failLines: ["Stopped. Read the message above, fix it, then double-click FIX-FORM.bat again."],
 });
+
+build({
+  file: "ADD-AI-ANALYTICS.bat",
+  title: "Tophcomm Systems - Add the AI employee and analytics",
+  banner: ["Tophcomm Systems ^| FS Softwares  -  add the AI employee (Toph) and the analytics", "Free tier. No key to paste. First-party analytics: no cookies, no raw IP addresses."],
+  needs: ["Have ready: nothing. You only click Allow in the browser tab that Wrangler opens (within two minutes).", "Takes about 4 minutes."],
+  preset: "$h['AddAi']=$true; ",
+  okLines: ["Finished. Now run GO-LIVE.bat -Only github,deploy so the website gets the chat window. The log is in the go-live-logs folder."],
+  failLines: ["Stopped. Read the message above, fix it, then double-click ADD-AI-ANALYTICS.bat again: it is safe to run more than once."],
+});

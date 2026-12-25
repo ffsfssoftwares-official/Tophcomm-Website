@@ -15,10 +15,12 @@ import { SiteModule } from "./SiteModule";
 import { IntegrationsModule } from "./IntegrationsModule";
 import { MediaModule } from "./MediaModule";
 import { RatingsStrip, ReviewsModule } from "./ReviewsModule";
+import { InsightsModule } from "./InsightsModule";
+import { AiModule } from "./AiModule";
 import { VersionsModule } from "./VersionsModule";
 import { Card, Panel } from "./ui";
 
-type ModuleId = "overview" | "design" | "content" | "partners" | "site" | "integrations" | "media" | "reviews" | "versions";
+type ModuleId = "overview" | "design" | "content" | "partners" | "site" | "integrations" | "media" | "reviews" | "insights" | "ai" | "versions";
 const BACKUP_KEY = "tophcomm-console-unsaved";
 const MODULES: { id: ModuleId; label: string }[] = [
   { id: "overview", label: "Overview" },
@@ -29,6 +31,8 @@ const MODULES: { id: ModuleId; label: string }[] = [
   { id: "integrations", label: "Integrations" },
   { id: "media", label: "Media library" },
   { id: "reviews", label: "Reviews" },
+  { id: "insights", label: "Insights" },
+  { id: "ai", label: "AI employee" },
   { id: "versions", label: "Versions" },
 ];
 
@@ -254,6 +258,8 @@ function Workspace({ initial }: { initial: ConsoleState }) {
           {module === "integrations" && <IntegrationsModule />}
           {module === "media" && <MediaModule />}
           {module === "reviews" && <ReviewsModule />}
+          {module === "insights" && <InsightsModule />}
+          {module === "ai" && <AiModule />}
           {module === "versions" && <VersionsModule history={history} activity={activity} draft={draft} onImport={importConfig} onRollback={doRollback} busy={busy} />}
         </main>
       </div>
@@ -271,6 +277,8 @@ function Overview({ issues, published, draft, unpublished, go }: { issues: Issue
     { id: "integrations", title: "Integrations", text: "Turnstile, booking and analytics identifiers." },
     { id: "media", title: "Media library", text: "Upload and manage logos and photos." },
     { id: "reviews", title: "Reviews", text: "Invite clients, approve what they write, and switch the page and rating tab." },
+    { id: "insights", title: "Insights", text: "Visitors, sources, places, devices and what people do. Cookie-free." },
+    { id: "ai", title: "AI employee", text: "Toph answers visitors, collects enquiries and hands over to you. One switch." },
   ];
   return (
     <Panel title="Overview" lead={published.version ? `Live: version ${published.version}, published ${new Date(published.updatedAt).toLocaleString()}.` : "Nothing published from the console yet. The site shows its built-in content."}>

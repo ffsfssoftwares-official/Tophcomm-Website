@@ -1,4 +1,5 @@
 import { ENV, SITE } from "@/config";
+import { track } from "@/lib/track";
 
 export type FormKind = "contact" | "quote" | "newsletter";
 
@@ -38,6 +39,7 @@ export async function submitForm(
     });
 
     if (res.ok) {
+      track("form_submit", kind);
       return { ok: true, message: "Thank you. We have received your message and will respond within one business day." };
     }
     if (res.status === 429) {

@@ -17,9 +17,12 @@
 import { authenticate, type AccessEnv } from "./jwt";
 import { audit, readJson } from "./guards";
 import { handleReviewsAdmin, handleReviewsPublic } from "./reviews";
+import { handleAnalyticsAdmin, handleAnalyticsPublic } from "./analytics";
+import { handleChatAdmin, handleChatPublic } from "./chat";
+import type { InsightsEnv } from "./insights-env";
 import { DEFAULT_CONFIG, cleanText, sanitizeConfig, type SiteConfig } from "../../../shared/site-config";
 
-export interface ApiEnv extends AccessEnv {
+export interface ApiEnv extends AccessEnv, InsightsEnv {
   ALLOWED_ORIGINS: string;
   FORMS_KV: KVNamespace;
   // Used by the reviews API (public submit and notification). Optional here so existing callers keep compiling.
@@ -112,6 +115,10 @@ export async function handleApi(request: Request, env: ApiEnv): Promise<Response
   if (pub) return pub;
   const reviews = await handleReviewsPublic(request, url, env);
   if (reviews) return reviews;
+  const analytics = await handleAnalyticsPublic(request, url, env);
+  if (analytics) return analytics;
+  const chat = await handleChatPublic(request, url, env);
+  if (chat) return chat;
 
   if (request.method === "OPTIONS" && (url.pathname === "/api/config" || url.pathname.startsWith("/api/media/"))) {
     return new Response(null, { status: 204, headers: { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, OPTIONS", "Access-Control-Max-Age": "600" } });
@@ -223,6 +230,10 @@ export async function handleApi(request: Request, env: ApiEnv): Promise<Response
 
   const reviewsAdmin = await handleReviewsAdmin(request, url, env, me, cors);
   if (reviewsAdmin) return reviewsAdmin;
+  const analyticsAdmin = await handleAnalyticsAdmin(request, url, env, me, cors);
+  if (analyticsAdmin) return analyticsAdmin;
+  const chatAdmin = await handleChatAdmin(request, url, env, me, cors);
+  if (chatAdmin) return chatAdmin;
 
   return reply({ ok: false, error: "not_found" }, 404, cors);
 }

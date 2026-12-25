@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useRef } from "react";
+import { Suspense, lazy, useEffect, useRef } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
@@ -11,6 +11,24 @@ import { DesignSwitcher } from "@/components/DesignSwitcher";
 import { RatingsTab } from "@/components/RatingsTab";
 import { Skeleton } from "@/components/ui/form-controls";
 import { RouteErrorBoundary } from "@/components/RouteErrorBoundary";
+import { useFeatures } from "@/lib/features";
+import { startTracking, trackRoute } from "@/lib/track";
+
+const ChatWidget = lazy(() => import("@/components/ChatWidget"));
+
+/** Visit tracking (cookieless, first-party) and the AI assistant. Both are switched on and off in the console. */
+function Insights() {
+  const { pathname } = useLocation();
+  const features = useFeatures();
+  useEffect(() => { startTracking(); }, []);
+  useEffect(() => { trackRoute(pathname); }, [pathname]);
+  if (!features?.chat) return null;
+  return (
+    <Suspense fallback={null}>
+      <ChatWidget config={features.chat} />
+    </Suspense>
+  );
+}
 
 function RouteFallback() {
   return (
@@ -72,6 +90,7 @@ export function Layout() {
       <DesignSwitcher />
       <RatingsTab />
       <ScrollManager />
+      <Insights />
     </div>
   );
 }

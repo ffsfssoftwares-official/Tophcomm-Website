@@ -1,14 +1,16 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import { CalendarDays, ExternalLink, Mail } from "lucide-react";
 import { ENV, SITE } from "@/config";
 import { useUI } from "@/context/UIContext";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { track } from "@/lib/track";
 
 /** Cal.com booking embed. The iframe is only mounted when the dialog is open (no third-party load otherwise). */
 export function BookingDialog() {
   const { bookingOpen, setBookingOpen } = useUI();
+  useEffect(() => { if (bookingOpen) track("booking_open"); }, [bookingOpen]);
   const configured = ENV.calLink.trim().length > 0;
   const base = `https://cal.com/${ENV.calLink.replace(/^\/+/, "")}`;
   const embedSrc = `${base}?embed=true&theme=dark&layout=month_view`;

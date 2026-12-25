@@ -18,7 +18,8 @@ param(
   [switch]$Force,
   [switch]$CspReportOnly,
   [switch]$FixForm,
-  [switch]$FixFormResend
+  [switch]$FixFormResend,
+  [switch]$AddAi
 )
 
 $ErrorActionPreference = 'Stop'
@@ -84,7 +85,7 @@ function Stop-GoLive([string]$m, [string]$fix) {
   Write-Host ''
   Write-Bad $m
   if ($fix) { Write-Host "  What to do: $fix" -ForegroundColor Yellow }
-  if ($FixForm -or $FixFormResend) { Write-Host '  Fix that, then run FIX-FORM.bat again.' -ForegroundColor Yellow } else { Write-Host '  Fix that, then run GO-LIVE.bat again. It resumes where it stopped.' -ForegroundColor Yellow }
+  if ($AddAi) { Write-Host '  Fix that, then run ADD-AI-ANALYTICS.bat again.' -ForegroundColor Yellow } elseif ($FixForm -or $FixFormResend) { Write-Host '  Fix that, then run FIX-FORM.bat again.' -ForegroundColor Yellow } else { Write-Host '  Fix that, then run GO-LIVE.bat again. It resumes where it stopped.' -ForegroundColor Yellow }
   throw 'GOLIVE_STOP'
 }
 
@@ -1003,6 +1004,7 @@ function Phase-Worker {
     Must 'npm ci (Worker)' (Invoke-Native 'npm' @('ci','--no-audit','--no-fund')) 'Check your internet connection.'
     # wrangler must use its own browser login, not the limited API token used for the bootstrap
     if (-not (Ensure-WranglerLogin)) { Stop-GoLive 'Wrangler sign-in did not finish.' 'Run GO-LIVE.bat again. When the browser tab opens, click Allow within two minutes (the second try prints a link to open by hand).' }
+    Apply-InsightsBindings $toml
     Must 'Worker deploy' (Invoke-Native 'npx' @('wrangler','deploy')) 'If it names a route or zone problem, confirm the zone is Active and the token step finished.'
     Write-Ok 'Worker deployed (forms.tophcomm.systems)'
 
@@ -1461,6 +1463,116 @@ function Restore-WorkerToml([string]$toml) {
   Write-Ok 'wrangler.toml restored'
 }
 
+function Get-AnalyticsDbId([string]$wdir) {
+  # Returns the id of the D1 database "tophcomm-analytics", or '' when it does not exist (or the list could not be read).
+  Push-Location $wdir
+  try { $r = Invoke-Native 'npx' @('wrangler','d1','list','--json') -Quiet } finally { Pop-Location }
+  if ($r.Code -ne 0) { return '' }
+  $m = [regex]::Match([string]$r.Out, '(?s)\[.*\]')
+  if (-not $m.Success) { return '' }
+  try { $items = ConvertFrom-Json -InputObject $m.Value } catch { return '' }
+  foreach ($d in @($items)) {
+    if ($d.name -eq 'tophcomm-analytics') { $id = [string]$d.uuid; if (-not $id) { $id = [string]$d.id }; if ($id -match '^[0-9a-fA-F-]{36}$') { return $id } }
+  }
+  return ''
+}
+function Update-WorkerInsightsConfig([string]$toml, [string]$dbId) {
+  # Adds (or corrects) the AI, D1 and cron settings in wrangler.toml. Idempotent. The repository file ships without them on purpose,
+  # because a placeholder database id would make every other deploy fail.
+  $t = [IO.File]::ReadAllText($toml)
+  $nl = if ($t -match "`r`n") { "`r`n" } else { "`n" }
+  $changed = $false
+  if (-not $t.EndsWith("`n")) { $t += $nl }
+  if ($t -notmatch '(?m)^\[ai\]') { $t += $nl + '[ai]' + $nl + 'binding = "AI"' + $nl; $changed = $true }
+  if ($t -notmatch '(?m)^\[\[d1_databases\]\]') {
+    $t += $nl + '[[d1_databases]]' + $nl + 'binding = "DB"' + $nl + 'database_name = "tophcomm-analytics"' + $nl + 'database_id = "' + $dbId + '"' + $nl
+    $changed = $true
+  } elseif ($t -notmatch ('database_id\s*=\s*"' + [regex]::Escape($dbId) + '"')) {
+    $rxId = New-Object Text.RegularExpressions.Regex('(?m)^(database_id\s*=\s*")[^"]*(")')
+    $t = $rxId.Replace($t, ('${1}' + $dbId + '${2}'), 1)
+    $changed = $true
+  }
+  if ($t -notmatch '(?m)^\[triggers\]') { $t += $nl + '[triggers]' + $nl + 'crons = ["17 3 * * *"]' + $nl; $changed = $true }
+  if ($changed) {
+    [IO.File]::WriteAllText($toml, $t, (New-Object Text.UTF8Encoding($false)))
+    Write-Ok 'wrangler.toml now has the AI assistant and analytics settings'
+  } else { Write-Ok 'wrangler.toml already has the AI assistant and analytics settings' }
+}
+function Apply-InsightsBindings([string]$toml) {
+  # Used by the other launchers: when the analytics database already exists, keep the AI and analytics bindings on every deploy,
+  # so redeploying the Worker never silently switches them off. Never creates anything and never stops the run.
+  try {
+    $wdir = Split-Path -Parent $toml
+    $id = Get-AnalyticsDbId $wdir
+    if ($id) { Update-WorkerInsightsConfig $toml $id } else { Write-Info 'AI assistant and analytics are not set up yet. ADD-AI-ANALYTICS.bat does that when you are ready.' }
+  } catch { Write-Warn2 'Could not check the analytics database; continuing without it.' }
+}
+function Invoke-AddAi {
+  Write-Phase 'AI' 'Add the AI employee and the analytics'
+  Write-Host '  This adds, to the Worker you already have:'
+  Write-Host '    - Toph, the AI assistant (Cloudflare Workers AI, free tier, no key) with a chat window on the website'
+  Write-Host '    - first-party analytics (no cookies, no raw IP addresses) and the Insights dashboard in the console'
+  Write-Host '  You only click Allow in one browser tab. It does not touch the website files, GitHub or the domain settings.'
+  if ($Plan) { Write-PlanLine 'sign in to Wrangler; create the D1 database tophcomm-analytics if missing; run the migration; patch wrangler.toml; wrangler deploy; check /health'; return }
+  $toml = Join-Path $Root 'workers/contact-form/wrangler.toml'
+  if (-not (Test-Path -LiteralPath $toml)) { Stop-GoLive 'The Worker folder was not found.' 'Run ADD-AI-ANALYTICS.bat from inside the unzipped project folder.' }
+  $wdir = Join-Path $Root 'workers/contact-form'
+  $mig = Join-Path $wdir 'migrations/0001_init.sql'
+  if (-not (Test-Path -LiteralPath $mig)) { Stop-GoLive 'The analytics migration file is missing (workers/contact-form/migrations/0001_init.sql).' 'Unzip the newest package over the folder, then run ADD-AI-ANALYTICS.bat again.' }
+  Write-Host ''
+  Write-Host '  Sign in to Wrangler now, while you are at the keyboard:' -ForegroundColor Yellow
+  Push-Location $wdir
+  try {
+    if (-not (Test-Path -LiteralPath (Join-Path $wdir 'node_modules/.bin'))) {
+      Must 'npm ci (Worker)' (Invoke-Native 'npm' @('ci','--no-audit','--no-fund')) 'Check your internet connection.'
+    }
+    if (-not (Ensure-WranglerLogin)) { Stop-GoLive 'Wrangler sign-in did not finish.' 'Run ADD-AI-ANALYTICS.bat again. When the browser tab opens, click Allow within two minutes.' }
+  } finally { Pop-Location }
+  Restore-WorkerToml $toml
+  Update-WorkerMailConfig $toml
+
+  $dbId = Get-AnalyticsDbId $wdir
+  if ($dbId) { Write-Ok 'The analytics database already exists' }
+  else {
+    Push-Location $wdir
+    try {
+      $c = Invoke-Native 'npx' @('wrangler','d1','create','tophcomm-analytics','--location','apac') -StdIn 'n'
+      Must 'Creating the analytics database' $c 'If it says the name exists, run ADD-AI-ANALYTICS.bat again. If it says you need to enable D1, open Cloudflare Dashboard > Storage and databases > D1 once.'
+    } finally { Pop-Location }
+    $dbId = Get-AnalyticsDbId $wdir
+    if (-not $dbId) { Stop-GoLive 'The database was created but its id could not be read.' 'Open Cloudflare Dashboard > Storage and databases > D1 > tophcomm-analytics, copy the Database ID, put it in wrangler.toml under [[d1_databases]] as database_id, then run this again.' }
+    Write-Ok 'Analytics database created'
+  }
+  Update-WorkerInsightsConfig $toml $dbId
+
+  Push-Location $wdir
+  try {
+    $m = Invoke-Native 'npx' @('wrangler','d1','execute','tophcomm-analytics','--remote','--file=migrations/0001_init.sql','--yes')
+    Must 'Creating the analytics tables' $m 'Read the error above. The file is safe to run more than once.'
+    Write-Ok 'Analytics tables are ready'
+    Must 'Worker deploy' (Invoke-Native 'npx' @('wrangler','deploy')) 'If it names the ai binding, accept the Workers AI terms once: Cloudflare Dashboard > AI > Workers AI. If it names a route or zone problem, run GO-LIVE.bat -From cloudflare.'
+    Write-Ok 'Worker deployed with the AI assistant and analytics'
+  } finally { Pop-Location }
+
+  Write-Info "Checking $FormsBase/health ..."
+  $okChat = $false; $okAn = $false
+  for ($i = 0; $i -lt 10 -and -not ($okChat -and $okAn); $i++) {
+    try {
+      $x = Invoke-WebRequest -Uri "$FormsBase/health" -UseBasicParsing -TimeoutSec 15
+      $o = ConvertFrom-Json -InputObject $x.Content
+      if ($o.chat -eq $true) { $okChat = $true }
+      if ($o.analytics -eq $true) { $okAn = $true }
+    } catch { }
+    if (-not ($okChat -and $okAn)) { Start-Sleep -Seconds 6 }
+  }
+  if ($okAn) { Write-Ok 'The Worker reports analytics: on' } else { Write-Warn2 'The Worker did not report analytics yet. Open the health address in a browser in a minute: it should show analytics true.' }
+  if ($okChat) { Write-Ok 'The Worker reports the AI assistant: ready' } else { Write-Warn2 'The Worker did not report the AI assistant yet. Check Cloudflare Dashboard > AI > Workers AI is enabled, then run this again.' }
+  Write-Host ''
+  Write-Host '  NEXT (2 minutes):' -ForegroundColor Green
+  Write-Host '   1. Run GO-LIVE.bat -Only github,deploy so the website itself gets the chat window and the visit tracking.'
+  Write-Host '   2. Open https://tophcomm.systems/console: the new tabs are Insights and AI employee.'
+  Write-Host '   3. In AI employee, press Test with a question. Everything there can be edited and switched on or off.'
+}
 function Invoke-FixFormRouting {
   Write-Phase 'FIX' 'Fix the website contact form (no mail key needed)'
   Write-Host '  The form mail now goes out through Cloudflare Email Routing, which your domain already uses.'
@@ -1481,6 +1593,7 @@ function Invoke-FixFormRouting {
   } finally { Pop-Location }
   Restore-WorkerToml $toml
   Update-WorkerMailConfig $toml
+  Apply-InsightsBindings $toml
 
   Push-Location $wdir
   try {
@@ -1561,6 +1674,7 @@ function Invoke-FixForm {
   # 2. redeploy the Worker (ships the mail check) and set ONLY the mail key
   Push-Location $wdir
   try {
+    Apply-InsightsBindings $toml
     Must 'Worker deploy' (Invoke-Native 'npx' @('wrangler','deploy')) 'If it names a route or zone problem, run GO-LIVE.bat -From cloudflare.'
     Write-Ok 'Worker deployed'
     $json = ConvertTo-Json -InputObject @{ RESEND_API_KEY = $script:ResendKey } -Compress
@@ -1608,7 +1722,7 @@ try {
   foreach ($onlyName in @($Only -split '[,; ]+' | Where-Object { $_ })) {
     if ($Phases -notcontains $onlyName) { Stop-GoLive "Unknown phase '$onlyName'." ("Use one of: " + ($Phases -join ', ')) }
   }
-  if ($FixFormResend) { Invoke-FixForm } elseif ($FixForm) { Invoke-FixFormRouting } else {
+  if ($AddAi) { Invoke-AddAi } elseif ($FixFormResend) { Invoke-FixForm } elseif ($FixForm) { Invoke-FixFormRouting } else {
     Show-Board
     Collect-Secrets
     foreach ($p in $Phases) {

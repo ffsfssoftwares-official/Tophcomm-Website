@@ -151,5 +151,33 @@ check("Stop-GoLive names the right batch file for each mode", /if \(\$FixForm -o
 const workerSrc = readFileSync("workers/contact-form/src/index.ts", "utf8");
 check("the Worker /health reports only a boolean for mail, never a key or an address", /mail: mailConfigured\(env\)/.test(workerSrc) && !/mail: env\.RESEND_API_KEY/.test(workerSrc) && !/mail: env\.NOTIFY_TO/.test(workerSrc));
 
+// ---- ADD-AI-ANALYTICS.bat (AI employee + analytics provisioning)
+{
+  const aiBat = readFileSync("ADD-AI-ANALYTICS.bat", "latin1");
+  const aiIdx = aiBat.indexOf(MARK);
+  check("ADD-AI-ANALYTICS.bat is ASCII only, CRLF only, with exactly one marker", !/[^\x00-\x7F]/.test(aiBat) && !/(^|[^\r])\n/.test(aiBat) && aiIdx > 0 && aiBat.indexOf(MARK, aiIdx + 1) === -1);
+  check("the PowerShell inside ADD-AI-ANALYTICS.bat is identical to go-live/go-live.ps1", aiBat.slice(aiIdx + MARK.length + 2).replace(/\r\n/g, "\n") === ps.replace(/\r\n/g, "\n"));
+  const aiCmd = aiBat.split("\r\n").find((l) => l.startsWith("powershell"));
+  check("ADD-AI-ANALYTICS.bat forces -AddAi and stays under cmd's line limit", !!aiCmd && /\$h\['AddAi'\]=\$true;/.test(aiCmd) && aiCmd.length < 4000);
+  const fn = ps.slice(ps.indexOf("function Invoke-AddAi"), ps.indexOf("function Invoke-FixFormRouting"));
+  check("AddAi asks for no secret and no token (Wrangler sign-in only)", !/Ask-Secret|Read-Hidden|Ensure-CfToken|Collect-Secrets/.test(fn) && /Ensure-WranglerLogin/.test(fn));
+  check("AddAi creates the D1 database only when it does not exist, in Asia Pacific, with prompts answered non-interactively", /Get-AnalyticsDbId \$wdir/.test(fn) && /'d1','create','tophcomm-analytics','--location','apac'\) -StdIn 'n'/.test(fn));
+  check("AddAi runs the migration against the remote database from the migration file", /'d1','execute','tophcomm-analytics','--remote','--file=migrations\/0001_init\.sql','--yes'/.test(fn));
+  check("AddAi deploys the Worker and then checks /health for analytics and chat", /'wrangler','deploy'/.test(fn) && /\$o\.chat -eq \$true/.test(fn) && /\$o\.analytics -eq \$true/.test(fn));
+  check("AddAi restores a reset wrangler.toml and keeps the mail settings before patching", fn.indexOf("Restore-WorkerToml") > 0 && fn.indexOf("Restore-WorkerToml") < fn.indexOf("Update-WorkerInsightsConfig") && /Update-WorkerMailConfig/.test(fn));
+  check("AddAi tells the owner the next step (GO-LIVE.bat -Only github,deploy)", /GO-LIVE\.bat -Only github,deploy/.test(fn));
+  const cfg = ps.slice(ps.indexOf("function Update-WorkerInsightsConfig"), ps.indexOf("function Apply-InsightsBindings"));
+  check("the toml patch is idempotent: each block is added only when missing, and the database id is corrected in place", /-notmatch '\(\?m\)\^\\\[ai\\\]'/.test(cfg) && /-notmatch '\(\?m\)\^\\\[\\\[d1_databases\\\]\\\]'/.test(cfg) && /-notmatch '\(\?m\)\^\\\[triggers\\\]'/.test(cfg) && /\.Replace\(\$t, \(/.test(cfg) && !/\[regex\]::Replace/.test(cfg));
+  check("the toml patch writes UTF-8 without a BOM", /UTF8Encoding\(\$false\)/.test(cfg));
+  const deploys = [...ps.matchAll(/Apply-InsightsBindings \$toml/g)].length;
+  check("every other Worker deploy keeps the AI and analytics bindings (Worker phase, FIX-FORM, FIX-FORM resend)", deploys === 3, "calls=" + deploys);
+  const ap = ps.slice(ps.indexOf("function Apply-InsightsBindings"), ps.indexOf("function Invoke-AddAi"));
+  check("keeping the bindings never creates anything and never stops the run", !/d1','create'/.test(ap) && !/Stop-GoLive/.test(ap) && /catch/.test(ap));
+  check("the repository wrangler.toml ships without a D1 placeholder (it would break other deploys)", !/d1_databases/.test(readFileSync("workers/contact-form/wrangler.toml", "utf8").replace(/^#.*$/gm, "")));
+  check("the analytics migration is idempotent", !/DROP TABLE/i.test(readFileSync("workers/contact-form/migrations/0001_init.sql", "utf8")) && /CREATE TABLE IF NOT EXISTS events/.test(readFileSync("workers/contact-form/migrations/0001_init.sql", "utf8")));
+  const w = readFileSync("workers/contact-form/src/index.ts", "utf8");
+  check("the Worker /health adds only booleans for analytics and chat", /analytics: Boolean\(env\.DB\), chat: chatReady\(env\)/.test(w));
+}
+
 console.log(fails ? `\n${fails} go-live check(s) FAILED` : "\nGo-live static checks passed");
 process.exit(fails ? 1 : 0);

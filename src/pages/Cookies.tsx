@@ -38,6 +38,10 @@ export default function Cookies() {
         If Google Analytics is switched on for this site, it loads <strong>only after you choose &quot;Allow analytics&quot;</strong> and sets analytics cookies for counting visits. It is never loaded if your browser sends a Global Privacy Control or Do Not Track signal. You can change your choice at any time with &quot;Analytics settings&quot; in the footer. See our <Link to="/privacy">privacy policy</Link> for details.
       </p>
 
+      <p>
+        We also count visits on our own systems. This uses <strong>no cookies and nothing stored in your browser</strong>, and it is skipped when your browser sends Global Privacy Control or Do Not Track. The AI assistant likewise keeps your conversation only on your screen while the chat is open.
+      </p>
+
       <h2>Your choices</h2>
       <p>You can clear site data and block cookies in your browser settings at any time. The site will continue to work, although some conveniences may reset.</p>
     </LegalLayout>

@@ -48,6 +48,7 @@ const check = (n, ok, d = "") => { console.log((ok ? "PASS  " : "FAIL  ") + n + 
   // ticks, progress, persistence
   await p.check("#chk-a1"); await p.check("#chk-c1");
   check("ticking updates progress", /^2 of \d+ steps ticked$/.test(await p.locator("#progText").textContent()));
+  await p.waitForTimeout(600); // let the page write its saved state before the reload
   await p.reload(); await p.waitForSelector("#sections .card");
   check("ticks and settings survive a reload", (await p.isChecked("#chk-a1")) && (await p.isChecked("#chk-c1")) && (await p.inputValue("#f-acct")) === "0123456789abcdef0123456789abcdef");
 
