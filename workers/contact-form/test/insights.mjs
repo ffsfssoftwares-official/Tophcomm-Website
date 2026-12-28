@@ -220,6 +220,12 @@ check("lead: header injection in the name does not reach the subject", !resend[r
 let last;
 for (let i = 0; i < 4; i++) last = await lead({}, { ip: "192.0.2.60" });
 check("lead: at most 3 per visitor per hour", last.status === 429);
+const nowS = Math.floor(Date.now() / 1000);
+for (let i = 0; i < 25; i++) DB._run("INSERT INTO events (ts, vid, type, name) VALUES (?, ?, 'chat', 'lead')", nowS, "fill" + i);
+const sentBefore = resend.length;
+r = await lead({}, { ip: "192.0.2.99" }); b = await J(r);
+check("lead: at most 25 hand-over emails a day across the whole site (inbox flood guard)", r.status === 429 && b.error === "busy" && resend.length === sentBefore, JSON.stringify(b));
+DB._run("DELETE FROM events WHERE vid LIKE 'fill%'");
 
 // admin
 r = await worker.fetch(new Request("https://forms.tophcomm.systems/api/admin/ai", { headers: { Origin: ORIGIN } }), env);
@@ -254,6 +260,16 @@ await admin("PUT", "/api/admin/ai", { enabled: true, dailyCap: 5000, hourlyCap: 
 const tok4 = (await J(await chatCall("/api/chat/session", {}, { ip: "192.0.2.140" }))).token;
 let sc = []; for (let i = 0; i < 42; i++) sc.push((await chatCall("/api/chat", { token: tok4, messages: [{ role: "user", content: "hi" }] }, { ip: "192.0.2.140" })).status);
 check("caps: one chat session is limited to 40 answers", sc.slice(0, 40).every((s) => s === 200) && sc[40] === 429, sc.slice(38).join());
+// daily visit budget (protects the free database write quota)
+{
+  const capped = { ...env, ANALYTICS_DAILY_CAP: "1000" };
+  const before = n();
+  for (let i = 0; i < 1150; i++) await collect({ t: "pv", p: "/budget" }, { env: capped, ip: `198.51.${(i >> 8) + 1}.${i & 255}` });
+  const stored = n() - before;
+  check("budget: visit events stop being stored once the daily budget is reached (and the dashboard keeps what it has)", stored > 0 && stored < 1150 && n() <= 1000 + 5, `stored ${stored}, total ${n()}`);
+  check("budget: chat still works when visit tracking is over budget", (await chat([{ role: "user", content: "hello" }])).status !== 500);
+}
+
 // switch off
 await admin("PUT", "/api/admin/ai", { enabled: false });
 r = await chat([{ role: "user", content: "hi" }]); b = await J(r);

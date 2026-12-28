@@ -9,6 +9,8 @@ Built by FS Softwares for Tophcomm Systems. Everything here is switched on or of
 
 ## Turn it on (once)
 
+**Easiest: double-click `SETUP-ALL.bat`.** It does everything below in one run (tools check, Worker with database and AI, GitHub push, site deploy, an end-to-end test of Toph, and the live checks). You click Allow once in the Wrangler browser tab. The steps below are the same thing done by hand.
+
 1. Double-click `ADD-AI-ANALYTICS.bat` in the project folder. It signs in to Wrangler (click Allow in the browser within two minutes), creates the D1 database `tophcomm-analytics`, applies the table, adds the AI binding and a daily cleanup schedule to `wrangler.toml`, deploys the Worker and waits for `/health` to report `chat` and `analytics`.
 2. Run `GO-LIVE.bat -Only github,deploy` so the new site build (chat button, tracker, console tabs) goes live.
 3. Open `/console`, then **AI employee**: check the status shows Ready, press Test, then switch it on.
@@ -45,6 +47,13 @@ The Insights tab also shows visitors live now.
 ## Limits that protect your free tier
 
 Per session 40 messages, per visitor 30 an hour, site-wide 400 a day (all editable in the console, with hard maximums), 20 chats opened an hour, 3 hand-overs an hour. Messages are capped at 600 characters.
+
+## Hardening against floods
+
+- Visit tracking has a daily budget of 12,000 events (about 48,000 of the 100,000 free database writes a day). Beyond it, new visit events are dropped silently, so a flood of fake visits cannot use up the quota that the chat limits depend on. Chat is not affected. Raise or lower it with the Worker variable `ANALYTICS_DAILY_CAP` (1,000 to 50,000).
+- Chat hand-over emails are capped at 25 a day for the whole site, on top of 3 an hour per visitor, so a bot cannot fill your inbox.
+- Requests from any other website are refused. Everything else in the console stays behind Cloudflare Access.
+- The Worker keeps a safety copy `wrangler.toml.bak` before it patches `wrangler.toml`.
 
 ## Which model answers
 

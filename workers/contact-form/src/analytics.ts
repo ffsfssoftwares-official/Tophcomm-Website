@@ -21,6 +21,8 @@ export interface AnalyticsEnv extends InsightsEnv {
   FORMS_KV: KVNamespace;
   ALLOWED_ORIGINS: string;
   IP_HASH_SALT?: string;
+  /** Most visit events stored in 24 hours. Each one costs about 4 database writes against the 100,000 a day free allowance. */
+  ANALYTICS_DAILY_CAP?: string;
 }
 
 const TZ_OFFSET = 8 * 3600; // Philippine time for the daily chart
@@ -83,7 +85,21 @@ export async function analyticsEnabled(env: AnalyticsEnv): Promise<boolean> {
   cached = { at: Date.now(), enabled };
   return enabled;
 }
-export const resetAnalyticsCache = () => { cached = null; };
+export const resetAnalyticsCache = () => { cached = null; budget = null; };
+
+// ----- daily write budget (protects the free database quota from a flood of fake visits) -----
+let budget: { at: number; n: number } | null = null;
+const dailyCap = (env: AnalyticsEnv) => Math.min(50_000, Math.max(1_000, Math.round(Number(env.ANALYTICS_DAILY_CAP)) || 12_000));
+async function overBudget(env: AnalyticsEnv): Promise<boolean> {
+  const now = Date.now();
+  if (!budget || now - budget.at > 30_000) {
+    try {
+      const row = (await env.DB!.prepare("SELECT COUNT(*) AS n FROM events WHERE type != 'chat' AND ts >= ?").bind(Math.floor(now / 1000) - 86400).first()) as { n?: number } | null;
+      budget = { at: now, n: Number(row?.n ?? 0) };
+    } catch { return false; } // if the check itself fails, keep counting visits rather than blind the dashboard
+  } else budget.n += 1; // between refreshes, count what this isolate adds
+  return budget.n >= dailyCap(env);
+}
 
 // ----- ingest -----
 const hits = new Map<string, { n: number; t: number }>();
@@ -125,6 +141,7 @@ export async function handleCollect(request: Request, env: AnalyticsEnv): Promis
   const day = new Date().toISOString().slice(0, 10);
   const vid = (await sha256Hex(`${env.IP_HASH_SALT}|${day}|${ip}|${ua}`)).slice(0, 20);
   if (burst(vid)) return done();
+  if (await overBudget(env)) return done();
 
   const cf = (request as Request & { cf?: Record<string, unknown> }).cf ?? {};
   const geo = (k: string, max: number) => (typeof cf[k] === "string" ? noControl(cf[k] as string).slice(0, max) : "");

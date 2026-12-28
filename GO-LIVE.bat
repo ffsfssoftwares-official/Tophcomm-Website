@@ -53,7 +53,8 @@ param(
   [switch]$CspReportOnly,
   [switch]$FixForm,
   [switch]$FixFormResend,
-  [switch]$AddAi
+  [switch]$AddAi,
+  [switch]$SetupAll
 )
 
 $ErrorActionPreference = 'Stop'
@@ -353,7 +354,7 @@ function Phase-Preflight {
   if ((Test-Path -LiteralPath $gi) -and -not $Plan) {
     $txt = Get-Content -LiteralPath $gi -Raw
     $add = @()
-    foreach ($line in @('go-live-logs/', '.go-live-state.json', 'go-live.config.json')) { if ($txt -notmatch [regex]::Escape($line)) { $add += $line } }
+    foreach ($line in @('go-live-logs/', '.go-live-state.json', 'go-live.config.json', 'wrangler.toml.bak')) { if ($txt -notmatch [regex]::Escape($line)) { $add += $line } }
     if ($add.Count) { Add-Content -LiteralPath $gi -Value ("`n# go-live helper (local only)`n" + ($add -join "`n")) -Encoding ASCII }
   }
   Mark-Done 'preflight'
@@ -1541,16 +1542,64 @@ function Apply-InsightsBindings([string]$toml) {
     if ($id) { Update-WorkerInsightsConfig $toml $id } else { Write-Info 'AI assistant and analytics are not set up yet. ADD-AI-ANALYTICS.bat does that when you are ready.' }
   } catch { Write-Warn2 'Could not check the analytics database; continuing without it.' }
 }
+function Invoke-Http([string]$method, [string]$url, $body = $null, [string]$origin = '') {
+  $hdr = @{}
+  if ($origin) { $hdr['Origin'] = $origin }
+  $req = @{ Uri = $url; Method = $method; UseBasicParsing = $true; TimeoutSec = 40; Headers = $hdr }
+  if ($null -ne $body) { $req['Body'] = (ConvertTo-Json -InputObject $body -Compress -Depth 6); $req['ContentType'] = 'application/json' }
+  $code = 0; $text = ''
+  try { $resp = Invoke-WebRequest @req; $code = [int]$resp.StatusCode; $text = [string]$resp.Content }
+  catch {
+    try { $code = [int]$_.Exception.Response.StatusCode } catch { }
+    try { if ($_.ErrorDetails -and $_.ErrorDetails.Message) { $text = [string]$_.ErrorDetails.Message } } catch { }
+    if (-not $text) { try { $rd = New-Object System.IO.StreamReader($_.Exception.Response.GetResponseStream()); $text = $rd.ReadToEnd() } catch { } }
+  }
+  $parsed = $null
+  if ($text) { try { $parsed = ConvertFrom-Json -InputObject $text } catch { } }
+  return @{ Code = $code; Json = $parsed; Text = $text }
+}
+
+function Test-AiLive {
+  Write-Info 'Testing the live AI assistant end to end, with one real question ...'
+  $feat = Invoke-Http 'GET' "$FormsBase/api/features" $null $SiteBase
+  if ($feat.Code -eq 200 -and $feat.Json -and $feat.Json.chat) { Write-Ok ("The chat is on, assistant name: " + $feat.Json.chat.name) }
+  elseif ($feat.Code -eq 200 -and $feat.Json) { Write-Warn2 'The chat is switched off (Console > AI employee) or the Worker is not ready yet. Run the health address in a minute.'; return $false }
+  else { Write-Warn2 ("The features address answered HTTP " + $feat.Code + ". The Worker may still be starting: try again in a minute."); return $false }
+  $evil = Invoke-Http 'POST' "$FormsBase/api/chat/session" @{} 'https://evil.example'
+  if ($evil.Code -eq 403) { Write-Ok 'A request from another website is refused (HTTP 403)' } else { Write-Warn2 ("A request from another website was NOT refused (HTTP " + $evil.Code + "). Send me this window.") }
+  $sess = Invoke-Http 'POST' "$FormsBase/api/chat/session" @{} $SiteBase
+  if (-not ($sess.Code -eq 200 -and $sess.Json -and $sess.Json.token)) { Write-Warn2 ("Could not open a chat session (HTTP " + $sess.Code + ")."); return $false }
+  $turn = @(@{ role = 'user'; content = 'In one sentence, what does Tophcomm Systems do?' })
+  $ans = Invoke-Http 'POST' "$FormsBase/api/chat" @{ token = $sess.Json.token; messages = $turn } $SiteBase
+  if ($ans.Code -eq 200 -and $ans.Json -and $ans.Json.ok) {
+    $said = ([string]$ans.Json.reply) -replace '\s+', ' '
+    if ($said.Length -gt 170) { $said = $said.Substring(0, 170) + '...' }
+    Write-Ok ('Toph answered: ' + $said)
+    [void]$script:Results.Add('PASS  AI assistant answers')
+    return $true
+  }
+  $err = ''
+  if ($ans.Json -and $ans.Json.error) { $err = [string]$ans.Json.error }
+  if ($err -eq 'ai_unavailable') { Write-Warn2 'Every AI model failed. Cloudflare Dashboard > AI > Workers AI: accept the terms once. If it persists, a model was retired: set a current model name in Console > AI employee > Model.' }
+  elseif ($err -eq 'ai_not_set_up') { Write-Warn2 'The Worker has no AI binding. Run SETUP-ALL.bat or ADD-AI-ANALYTICS.bat again.' }
+  elseif ($err -eq 'chat_off') { Write-Warn2 'The chat is switched off. Console > AI employee > switch it on.' }
+  elseif ($ans.Code -eq 429) { Write-Warn2 'A chat limit was reached (this is the safety cap, not a fault).' }
+  else { Write-Warn2 ("The assistant did not answer (HTTP " + $ans.Code + ", " + $err + ").") }
+  return $false
+}
+
 function Invoke-AddAi {
+  param([switch]$Chain)
   Write-Phase 'AI' 'Add the AI employee and the analytics'
   Write-Host '  This adds, to the Worker you already have:'
   Write-Host '    - Toph, the AI assistant (Cloudflare Workers AI, free tier, no key) with a chat window on the website'
   Write-Host '    - first-party analytics (no cookies, no raw IP addresses) and the Insights dashboard in the console'
-  Write-Host '  You only click Allow in one browser tab. It does not touch the website files, GitHub or the domain settings.'
+  if (-not $Chain) { Write-Host '  You only click Allow in one browser tab. It does not touch the website files, GitHub or the domain settings.' }
   if ($Plan) { Write-PlanLine 'sign in to Wrangler; create the D1 database tophcomm-analytics if missing; run the migration; patch wrangler.toml; wrangler deploy; check /health'; return }
   $toml = Join-Path $Root 'workers/contact-form/wrangler.toml'
   if (-not (Test-Path -LiteralPath $toml)) { Stop-GoLive 'The Worker folder was not found.' 'Run ADD-AI-ANALYTICS.bat from inside the unzipped project folder.' }
   $wdir = Join-Path $Root 'workers/contact-form'
+  try { Copy-Item -LiteralPath $toml -Destination ($toml + '.bak') -Force } catch { }   # safety copy before anything is patched
   $mig = Join-Path $wdir 'migrations/0001_init.sql'
   if (-not (Test-Path -LiteralPath $mig)) { Stop-GoLive 'The analytics migration file is missing (workers/contact-form/migrations/0001_init.sql).' 'Unzip the newest package over the folder, then run ADD-AI-ANALYTICS.bat again.' }
   Write-Host ''
@@ -1601,6 +1650,8 @@ function Invoke-AddAi {
   }
   if ($okAn) { Write-Ok 'The Worker reports analytics: on' } else { Write-Warn2 'The Worker did not report analytics yet. Open the health address in a browser in a minute: it should show analytics true.' }
   if ($okChat) { Write-Ok 'The Worker reports the AI assistant: ready' } else { Write-Warn2 'The Worker did not report the AI assistant yet. Check Cloudflare Dashboard > AI > Workers AI is enabled, then run this again.' }
+  if ($okChat) { [void](Test-AiLive) }
+  if ($Chain) { return }
   Write-Host ''
   Write-Host '  NEXT (2 minutes):' -ForegroundColor Green
   Write-Host '   1. Run GO-LIVE.bat -Only github,deploy so the website itself gets the chat window and the visit tracking.'
@@ -1740,6 +1791,18 @@ function Invoke-FixForm {
   Write-Host '  set it with: cd workers\contact-form ; npx wrangler secret put RESEND_API_KEY   then delete the Full access key in Resend.'
 }
 
+function Invoke-SetupAll {
+  Write-Phase 'ALL' 'One-click setup: AI employee, analytics, website deploy and live checks'
+  Write-Host '  Order: tools check > Worker, database and AI > GitHub push > site deploy > end-to-end test of Toph > live checks.'
+  Write-Host '  You click Allow once in the Wrangler browser tab. GitHub may ask you to sign in if you are not already.'
+  Phase-Preflight
+  Invoke-AddAi -Chain
+  Phase-Inputs
+  Phase-GitHub
+  Phase-Deploy
+  Phase-Checks
+}
+
 # ================================================================== MAIN
 $map = @{
   preflight = ${function:Phase-Preflight}; verify = ${function:Phase-Verify}; inputs = ${function:Phase-Inputs}
@@ -1756,7 +1819,7 @@ try {
   foreach ($onlyName in @($Only -split '[,; ]+' | Where-Object { $_ })) {
     if ($Phases -notcontains $onlyName) { Stop-GoLive "Unknown phase '$onlyName'." ("Use one of: " + ($Phases -join ', ')) }
   }
-  if ($AddAi) { Invoke-AddAi } elseif ($FixFormResend) { Invoke-FixForm } elseif ($FixForm) { Invoke-FixFormRouting } else {
+  if ($SetupAll) { Invoke-SetupAll } elseif ($AddAi) { Invoke-AddAi } elseif ($FixFormResend) { Invoke-FixForm } elseif ($FixForm) { Invoke-FixFormRouting } else {
     Show-Board
     Collect-Secrets
     foreach ($p in $Phases) {

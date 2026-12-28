@@ -41,6 +41,7 @@ const SETTINGS_KEY = "ai:settings";
 const MAX_MSG = 600;
 const MAX_TURNS = 10;
 const SESSION_TTL = 2 * 3600;
+const LEAD_DAILY_CAP = 25; // hand-over emails per day across the whole site
 const SESSION_CAP = 40;
 
 export const DEFAULT_SETTINGS: ChatSettings = {
@@ -275,6 +276,7 @@ export async function handleChatPublic(request: Request, url: URL, env: ChatEnv)
     if (!parsed.success) return reply({ ok: false, error: "invalid" }, 400, cors);
     const d = parsed.data;
     if (d.website) return reply({ ok: true }, 200, cors); // honeypot: pretend success
+    if ((await count(env, "SELECT COUNT(*) AS n FROM events WHERE type='chat' AND name='lead' AND ts>=?", now - 86400)) >= LEAD_DAILY_CAP) return reply({ ok: false, error: "busy" }, 429, cors); // protects your inbox from a flood
     if ((await count(env, "SELECT COUNT(*) AS n FROM events WHERE type='chat' AND name='lead' AND vid=? AND ts>=?", vid, now - 3600)) >= 3) return reply({ ok: false, error: "rate_limited" }, 429, cors);
     const transcript = d.shareChat && d.messages.length ? "\n\n--- Chat the visitor chose to share ---\n" + d.messages.map((m) => `${m.role === "user" ? "Visitor" : s.name}: ${noControl(m.content)}`).join("\n") : "";
     const text = `New enquiry from the website chat.\n\nName: ${noControl(d.name)}\nEmail: ${d.email}\n\nMessage:\n${noControl(d.message) || "(none)"}${transcript}\n\nReply to this email to answer the visitor directly.`;

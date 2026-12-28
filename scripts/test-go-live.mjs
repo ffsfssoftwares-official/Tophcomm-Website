@@ -165,6 +165,17 @@ check("the Worker /health reports only a boolean for mail, never a key or an add
   check("AddAi runs the migration against the remote database from the migration file", /'d1','execute','tophcomm-analytics','--remote','--file=migrations\/0001_init\.sql','--yes'/.test(fn));
   check("AddAi deploys the Worker and then checks /health for analytics and chat", /'wrangler','deploy'/.test(fn) && /\$o\.chat -eq \$true/.test(fn) && /\$o\.analytics -eq \$true/.test(fn));
   check("AddAi restores a reset wrangler.toml and keeps the mail settings before patching", fn.indexOf("Restore-WorkerToml") > 0 && fn.indexOf("Restore-WorkerToml") < fn.indexOf("Update-WorkerInsightsConfig") && /Update-WorkerMailConfig/.test(fn));
+  const setupFn = ps.slice(ps.indexOf("function Invoke-SetupAll"), ps.indexOf("# ================================================================== MAIN"));
+  const allBat = readFileSync("SETUP-ALL.bat", "latin1");
+  const allCmd = allBat.split("\r\n").find((l) => l.startsWith("powershell"));
+  check("SETUP-ALL.bat forces -SetupAll, is CRLF and stays under cmd's line limit", !!allCmd && /\$h\['SetupAll'\]=\$true;/.test(allCmd) && allCmd.length < 4000 && allBat.includes("\r\n") && !/[^\x00-\x7F]/.test(allBat));
+  check("SetupAll runs the steps in a safe order: tools, Worker and AI, inputs, GitHub, deploy, live checks", ["Phase-Preflight", "Invoke-AddAi -Chain", "Phase-Inputs", "Phase-GitHub", "Phase-Deploy", "Phase-Checks"].every((x, i, arr) => setupFn.indexOf(x) >= 0 && (i === 0 || setupFn.indexOf(x) > setupFn.indexOf(arr[i - 1]))));
+  check("SetupAll is wired into the main dispatch and asks for no key or token", /if \(\$SetupAll\) \{ Invoke-SetupAll \}/.test(ps) && !/Ask-Secret|Ensure-CfToken|Ensure-ResendKey/.test(setupFn));
+  const live = ps.slice(ps.indexOf("function Test-AiLive"), ps.indexOf("function Invoke-AddAi"));
+  check("the live AI test refuses a foreign origin, opens a session and asks one real question", /evil\.example/.test(live) && /api\/chat\/session/.test(live) && /api\/chat"/.test(live) && /-eq 403/.test(live));
+  check("the live AI test explains every known failure code", ["ai_unavailable", "ai_not_set_up", "chat_off"].every((c) => live.includes(c)));
+  check("the HTTP helper reads the body of 4xx answers (Windows PowerShell 5.1 throws on them)", /ErrorDetails/.test(ps.slice(ps.indexOf("function Invoke-Http"), ps.indexOf("function Test-AiLive"))));
+  check("AddAi keeps a safety copy of wrangler.toml before patching it, and git ignores it", fn.indexOf("wrangler.toml") > 0 && /toml \+ '\.bak'/.test(fn) && /'wrangler\.toml\.bak'/.test(ps));
   check("AddAi tells the owner the next step (GO-LIVE.bat -Only github,deploy)", /GO-LIVE\.bat -Only github,deploy/.test(fn));
   const cfg = ps.slice(ps.indexOf("function Update-WorkerInsightsConfig"), ps.indexOf("function Apply-InsightsBindings"));
   check("the toml patch is idempotent: each block is added only when missing, and the database id is corrected in place", /-notmatch '\(\?m\)\^\\\[ai\\\]'/.test(cfg) && /-notmatch '\(\?m\)\^\\\[\\\[d1_databases\\\]\\\]'/.test(cfg) && /-notmatch '\(\?m\)\^\\\[triggers\\\]'/.test(cfg) && /\.Replace\(\$t, \(/.test(cfg) && !/\[regex\]::Replace/.test(cfg));

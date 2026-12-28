@@ -84,3 +84,13 @@ build({
   okLines: ["Finished. Now run GO-LIVE.bat -Only github,deploy so the website gets the chat window. The log is in the go-live-logs folder."],
   failLines: ["Stopped. Read the message above, fix it, then double-click ADD-AI-ANALYTICS.bat again: it is safe to run more than once."],
 });
+
+build({
+  file: "SETUP-ALL.bat",
+  title: "Tophcomm Systems - One-click setup",
+  banner: ["Tophcomm Systems ^| FS Softwares  -  one-click setup of everything", "AI employee (Toph) + analytics + website deploy + live checks, in one run. No key to paste."],
+  needs: ["Have ready: nothing. Click Allow in the browser tab Wrangler opens (within two minutes). GitHub may ask you to sign in once.", "Takes about 10 minutes."],
+  preset: "$h['SetupAll']=$true; ",
+  okLines: ["Finished. Open the website and the console, then read the short list that ends the run. The log is in the go-live-logs folder."],
+  failLines: ["Stopped. Read the message above, fix it, then double-click SETUP-ALL.bat again: every step is safe to repeat."],
+});
