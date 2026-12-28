@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import { ENV } from "@/config";
 
 export interface ChatFeature { name: string; greeting: string; prompts: string[] }
-export interface Features { analytics: boolean; chat: ChatFeature | null }
-const OFF: Features = { analytics: false, chat: null };
+export interface Features { analytics: boolean; chat: ChatFeature | null; booking: boolean }
+const OFF: Features = { analytics: false, chat: null, booking: false };
 
 let pending: Promise<Features> | null = null;
 
@@ -21,6 +21,7 @@ export function loadFeatures(): Promise<Features> {
       const c = j?.chat;
       return {
         analytics: j?.analytics === true,
+        booking: j?.booking === true,
         chat: c && typeof c === "object" ? {
           name: clip(c.name, 30) || "Toph",
           greeting: clip(c.greeting, 300),

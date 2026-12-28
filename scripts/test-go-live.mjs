@@ -175,6 +175,9 @@ check("the Worker /health reports only a boolean for mail, never a key or an add
   check("the live AI test refuses a foreign origin, opens a session and asks one real question", /evil\.example/.test(live) && /api\/chat\/session/.test(live) && /api\/chat"/.test(live) && /-eq 403/.test(live));
   check("the live AI test explains every known failure code", ["ai_unavailable", "ai_not_set_up", "chat_off"].every((c) => live.includes(c)));
   check("the HTTP helper reads the body of 4xx answers (Windows PowerShell 5.1 throws on them)", /ErrorDetails/.test(ps.slice(ps.indexOf("function Invoke-Http"), ps.indexOf("function Test-AiLive"))));
+  const bk = ps.slice(ps.indexOf("function Test-BookingLive"), ps.indexOf("function Invoke-AddAi"));
+  check("the live booking test reads the slot list, reports free times, and explains off, empty and old-Worker cases", /api\/booking\/slots/.test(bk) && /free times/.test(bk) && /switched off/.test(bk) && /no free times/.test(bk) && /SETUP-ALL\.bat/.test(bk));
+  check("AddAi and the live checks both test the booking calendar", /\[void\]\(Test-BookingLive\)/.test(fn) && /Booking calendar answers/.test(ps));
   check("AddAi keeps a safety copy of wrangler.toml before patching it, and git ignores it", fn.indexOf("wrangler.toml") > 0 && /toml \+ '\.bak'/.test(fn) && /'wrangler\.toml\.bak'/.test(ps));
   check("AddAi tells the owner the next step (GO-LIVE.bat -Only github,deploy)", /GO-LIVE\.bat -Only github,deploy/.test(fn));
   const cfg = ps.slice(ps.indexOf("function Update-WorkerInsightsConfig"), ps.indexOf("function Apply-InsightsBindings"));

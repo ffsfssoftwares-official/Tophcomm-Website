@@ -88,7 +88,7 @@ build({
 build({
   file: "SETUP-ALL.bat",
   title: "Tophcomm Systems - One-click setup",
-  banner: ["Tophcomm Systems ^| FS Softwares  -  one-click setup of everything", "AI employee (Toph) + analytics + website deploy + live checks, in one run. No key to paste."],
+  banner: ["Tophcomm Systems ^| FS Softwares  -  one-click setup of everything", "AI employee (Toph) + analytics + booking calendar + website deploy + live checks, in one run. No key to paste."],
   needs: ["Have ready: nothing. Click Allow in the browser tab Wrangler opens (within two minutes). GitHub may ask you to sign in once.", "Takes about 10 minutes."],
   preset: "$h['SetupAll']=$true; ",
   okLines: ["Finished. Open the website and the console, then read the short list that ends the run. The log is in the go-live-logs folder."],

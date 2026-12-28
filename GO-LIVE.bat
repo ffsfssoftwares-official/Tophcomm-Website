@@ -1333,6 +1333,7 @@ function Phase-Checks {
   [void](Test-Url 'Page is not marked noindex' "$SiteBase/" @(200) { param($b) $b -notmatch 'noindex' })
   [void](Test-Url 'Security headers present' "$SiteBase/" @(200) { param($b, $h) ($h -ne $null) -and (("$($h['Content-Security-Policy'])$($h['Content-Security-Policy-Report-Only'])") -ne '') -and ("$($h['X-Content-Type-Options'])" -eq 'nosniff') } -WarnOnly)
   [void](Test-Url 'Forms Worker answers' "$FormsBase/api/config" @(200) { param($b) $b -match 'version' })
+  [void](Test-Url 'Booking calendar answers' "$FormsBase/api/booking/slots" @(200) { param($b) $b -match '"ok":\s*true' } -WarnOnly)
   $gate = Test-Url 'Console API is locked behind Cloudflare Access' "$FormsBase/api/admin/state" @(401,403,302,200) { param($b) $b -notmatch '"ok":\s*true' -and $b -notmatch '"draft"' } -WarnOnly
   [void](Test-Url 'www redirects to the main site' "https://www.$Domain/" @(200) -WarnOnly)
 
@@ -1365,7 +1366,7 @@ function Phase-Checks {
   elseif (Get-State 'dnssecDs') { [void]$todo.Add("Namecheap > Domain > Advanced DNS > DNSSEC: add the DS record  $(Get-State 'dnssecDs')   (Cloudflare shows: $dnssecState)") }
   [void]$todo.Add("Open $SiteBase/console , sign in with Cloudflare Access, and check Overview.")
   [void]$todo.Add('Send a test message through the contact form and the quote wizard; confirm the email arrives.')
-  [void]$todo.Add('Console > Integrations: Cal.com link if you skipped it. Console > Partners: names and photos.')
+  [void]$todo.Add('Console > Bookings: check your call hours (the built-in calendar is on by default; a Cal.com link under Integrations is optional). Console > Partners: names and photos.')
   [void]$todo.Add('Read the warnings above, then tighten DMARC to p=quarantine after two weeks of clean reports.')
   if (-not $script:ResendKey) { [void]$todo.Add('Resend key not set: run GO-LIVE.bat -From email, or follow runbook step E1, so the forms can email you.') }
   $i = 0
@@ -1588,6 +1589,20 @@ function Test-AiLive {
   return $false
 }
 
+function Test-BookingLive {
+  Write-Info 'Testing the live booking calendar ...'
+  $r = Invoke-Http 'GET' "$FormsBase/api/booking/slots" $null $SiteBase
+  if ($r.Code -eq 200 -and $r.Json -and $r.Json.ok -and $r.Json.enabled -eq $true) {
+    $n = @($r.Json.slots).Count
+    if ($n -gt 0) { Write-Ok ("The booking calendar is on: $n free times, the first is " + $r.Json.slots[0] + ' (UTC)'); [void]$script:Results.Add('PASS  Booking calendar'); return $true }
+    Write-Warn2 'The booking calendar is on but has no free times. Console > Bookings: check the days, hours and notice period.'
+    return $false
+  }
+  if ($r.Code -eq 200 -and $r.Json -and $r.Json.enabled -eq $false) { Write-Warn2 'The booking calendar is switched off (Console > Bookings). The Book a call button shows the email option.'; return $false }
+  Write-Warn2 ("The booking calendar answered HTTP " + $r.Code + ". Run SETUP-ALL.bat so the Worker has the newest code.")
+  return $false
+}
+
 function Invoke-AddAi {
   param([switch]$Chain)
   Write-Phase 'AI' 'Add the AI employee and the analytics'
@@ -1651,6 +1666,7 @@ function Invoke-AddAi {
   if ($okAn) { Write-Ok 'The Worker reports analytics: on' } else { Write-Warn2 'The Worker did not report analytics yet. Open the health address in a browser in a minute: it should show analytics true.' }
   if ($okChat) { Write-Ok 'The Worker reports the AI assistant: ready' } else { Write-Warn2 'The Worker did not report the AI assistant yet. Check Cloudflare Dashboard > AI > Workers AI is enabled, then run this again.' }
   if ($okChat) { [void](Test-AiLive) }
+  [void](Test-BookingLive)
   if ($Chain) { return }
   Write-Host ''
   Write-Host '  NEXT (2 minutes):' -ForegroundColor Green

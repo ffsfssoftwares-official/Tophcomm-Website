@@ -19,6 +19,7 @@ import { audit, readJson } from "./guards";
 import { handleReviewsAdmin, handleReviewsPublic } from "./reviews";
 import { handleAnalyticsAdmin, handleAnalyticsPublic } from "./analytics";
 import { handleChatAdmin, handleChatPublic } from "./chat";
+import { handleBookingAdmin, handleBookingPublic } from "./booking";
 import type { InsightsEnv } from "./insights-env";
 import { DEFAULT_CONFIG, cleanText, sanitizeConfig, type SiteConfig } from "../../../shared/site-config";
 
@@ -119,6 +120,8 @@ export async function handleApi(request: Request, env: ApiEnv): Promise<Response
   if (analytics) return analytics;
   const chat = await handleChatPublic(request, url, env);
   if (chat) return chat;
+  const booking = await handleBookingPublic(request, url, env);
+  if (booking) return booking;
 
   if (request.method === "OPTIONS" && (url.pathname === "/api/config" || url.pathname.startsWith("/api/media/"))) {
     return new Response(null, { status: 204, headers: { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, OPTIONS", "Access-Control-Max-Age": "600" } });
@@ -234,6 +237,8 @@ export async function handleApi(request: Request, env: ApiEnv): Promise<Response
   if (analyticsAdmin) return analyticsAdmin;
   const chatAdmin = await handleChatAdmin(request, url, env, me, cors);
   if (chatAdmin) return chatAdmin;
+  const bookingAdmin = await handleBookingAdmin(request, url, env, me, cors);
+  if (bookingAdmin) return bookingAdmin;
 
   return reply({ ok: false, error: "not_found" }, 404, cors);
 }

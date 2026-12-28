@@ -15,6 +15,7 @@
  * shown; message length, history length and three usage caps (per session, per visitor per hour, per day for the whole site) are enforced
  * on the server. Chat transcripts are NOT stored. Only counts are recorded (no message text).
  */
+import { bookingEnabled } from "./booking";
 import { z } from "zod";
 import { audit, sha256Hex } from "./guards";
 import { allowedOrigins, recordServerEvent, type AnalyticsEnv, analyticsEnabled } from "./analytics";
@@ -226,6 +227,7 @@ export async function featuresPayload(env: ChatEnv) {
   return {
     ok: true,
     analytics: await analyticsEnabled(env),
+    booking: await bookingEnabled(env),
     chat: chatOn ? { name: s.name, greeting: s.greeting, prompts: s.prompts } : null,
   };
 }

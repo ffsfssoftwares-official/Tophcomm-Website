@@ -36,6 +36,9 @@ export default function Privacy() {
         <li>
           <strong>If you use the AI assistant</strong>: the messages you type are sent to an AI service to produce a reply and are not stored by us. We keep only counts, such as how many messages were answered. If you choose &ldquo;Talk to a person&rdquo;, we receive the name, email address and message you enter, and the conversation only if you tick the box to include it.
         </li>
+        <li>
+          <strong>If you book a call</strong>: your name, email address, the topic and any note you type, together with the time you chose. We use them only to arrange the call, keep them until 30 days after it, and our team can see them in our admin console. Nothing else about you is stored with a booking.
+        </li>
       </ul>
       <p>We do not use advertising cookies and we do not sell personal data.</p>
 
@@ -59,7 +62,7 @@ export default function Privacy() {
 
       <h2>5. How long we keep it</h2>
       <p>
-        We keep enquiries for as long as needed to respond and for up to 24 months afterwards, unless a client relationship requires longer. Newsletter subscriptions are kept until you unsubscribe. Our own visit statistics are kept for up to 400 days and then deleted automatically. Technical logs are kept by our providers for short, security-related periods.
+        We keep enquiries for as long as needed to respond and for up to 24 months afterwards (booking details: 30 days after the call), unless a client relationship requires longer. Newsletter subscriptions are kept until you unsubscribe. Our own visit statistics are kept for up to 400 days and then deleted automatically. Technical logs are kept by our providers for short, security-related periods.
       </p>
 
       <h2>6. Your rights</h2>

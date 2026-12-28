@@ -72,3 +72,7 @@ Contact, quote, newsletter and review notifications are sent by the Worker throu
 ## AI employee and analytics
 
 Weekly: open Console > Insights, clear anything odd, and check the hand-overs arrived by email. Monthly: ask Toph five real questions, and edit the extra knowledge or prompt in Console > AI employee if an answer is off. If the assistant misbehaves, switch it off in the console first, then investigate. Details and limits are in `docs/AI-AND-ANALYTICS.md`.
+
+## Booking calendar
+
+Weekly: open Console > Bookings, reply to each new booking with the meeting link, and cancel any you cannot take. If you travel or are unavailable, untick the days or switch bookings off. Details are in `docs/BOOKING.md`.
