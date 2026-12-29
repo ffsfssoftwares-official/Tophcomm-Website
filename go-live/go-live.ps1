@@ -1021,7 +1021,7 @@ function Phase-Worker {
     # wrangler must use its own browser login, not the limited API token used for the bootstrap
     if (-not (Ensure-WranglerLogin)) { Stop-GoLive 'Wrangler sign-in did not finish.' 'Run GO-LIVE.bat again. When the browser tab opens, click Allow within two minutes (the second try prints a link to open by hand).' }
     Apply-InsightsBindings $toml
-    Must 'Worker deploy' (Invoke-Native 'npx' @('wrangler','deploy')) 'If it names a route or zone problem, confirm the zone is Active and the token step finished.'
+    Must 'Worker deploy' (Invoke-WorkerDeploy) 'If it names a route or zone problem, confirm the zone is Active and the token step finished.'
     Write-Ok 'Worker deployed (forms.tophcomm.systems)'
 
     $secrets = @{}
@@ -1461,6 +1461,63 @@ function Update-WorkerMailConfig([string]$toml) {
   } else { Write-Ok 'wrangler.toml already has the Cloudflare mail settings' }
 }
 
+function Ensure-AccessValues([string]$toml) {
+  # The console's sign-in check needs the Zero Trust team domain and the Access application AUD tag (both public identifiers, not secrets)
+  # in wrangler.toml. A fresh package ships them blank. Fill them from the saved run, else ask once. Never blocks the deploy.
+  $tx = [IO.File]::ReadAllText($toml)
+  $team = ''; $audTag = ''
+  if ($tx -match 'ACCESS_TEAM_DOMAIN\s*=\s*"([^"]*)"') { $team = $Matches[1] }
+  if ($tx -match 'ACCESS_AUD\s*=\s*"([^"]*)"') { $audTag = $Matches[1] }
+  if ($team -and $audTag) { return }
+  if (-not $team) { $team = [string](Get-State 'accessTeamDomain' '') }
+  if ($team -and $team -notmatch '\.') { $team = $team + '.cloudflareaccess.com' }
+  if (-not $audTag) { $audTag = [string](Get-State 'accessAud' '') }
+  if ($audTag -and $audTag -notmatch '^[0-9a-f]{64}$') { $audTag = '' }
+  if (-not $team) {
+    Write-Host ''
+    Write-Info 'The console sign-in check needs your Zero Trust team name (public, not a secret).'
+    $tn = Ask-Valid 'Zero Trust team name (the part before .cloudflareaccess.com; Enter to skip)' '' '^[a-z0-9-]{1,63}$' 'Letters, numbers and hyphens only.' -Optional
+    if ($tn) { $team = $tn + '.cloudflareaccess.com' }
+  }
+  if (-not $audTag) {
+    Write-Host ''
+    Write-Info 'The console sign-in check also needs the Access application AUD tag (64 letters and numbers, public, not a secret).'
+    Write-Info 'Cloudflare: one.dash.cloudflare.com > Access > Applications (Access controls in newer menus) > Tophcomm console API > Edit > Overview > Application Audience (AUD) Tag > copy.'
+    try { Start-Process 'https://one.dash.cloudflare.com/' } catch { Write-Info 'Open https://one.dash.cloudflare.com/ yourself.' }
+    $audTag = Ask-Valid 'Application Audience (AUD) Tag (Enter to skip)' '' '^[0-9a-f]{64}$' 'It is 64 lowercase letters and numbers.' -Optional
+  }
+  $changedAcc = $false
+  if ($team) {
+    $tx = [regex]::Replace($tx, 'ACCESS_TEAM_DOMAIN\s*=\s*"[^"]*"', ('ACCESS_TEAM_DOMAIN = "' + $team + '"')); Set-State 'accessTeamDomain' $team; $changedAcc = $true
+  }
+  if ($audTag) {
+    $tx = [regex]::Replace($tx, 'ACCESS_AUD\s*=\s*"[^"]*"', ('ACCESS_AUD = "' + $audTag + '"')); Set-State 'accessAud' $audTag; $changedAcc = $true
+  }
+  if ($changedAcc) { [IO.File]::WriteAllText($toml, $tx, (New-Object Text.UTF8Encoding($false))) }
+  if ($team -and $audTag) { Write-Ok 'Console sign-in settings are in wrangler.toml' }
+  else { Write-Warn2 'The console will refuse sign-in until both the Zero Trust team name and the AUD tag are set. Run the launcher again to add them; the site itself is not affected.' }
+}
+
+function Invoke-WorkerDeploy {
+  # One place for every Worker deploy. Fills the Access values first. Handles a missing workers.dev subdomain (code 10063), which
+  # Cloudflare requires before it accepts the cron schedule: opening the Workers page creates it, then the deploy is retried once.
+  $tomlPath = Join-Path $Root 'workers\contact-form\wrangler.toml'
+  if (Test-Path -LiteralPath $tomlPath) { Ensure-AccessValues $tomlPath }
+  $dep = Invoke-Native 'npx' @('wrangler','deploy')
+  if ($dep.Code -ne 0 -and ([string]$dep.Out -match '10063|workers\.dev subdomain')) {
+    $acctSub = [string](Get-State 'accountId' (Cfg 'cloudflareAccountId' ''))
+    $subUrl = 'https://dash.cloudflare.com/'
+    if ($acctSub -match $RxAcct) { $subUrl = 'https://dash.cloudflare.com/' + $acctSub + '/workers-and-pages' }
+    Write-Host ''
+    Write-Warn2 'Cloudflare needs a workers.dev subdomain on the account before it accepts the Worker schedule. The Worker itself is already uploaded.'
+    Write-Info 'Opening the Workers page. Cloudflare creates the subdomain when the page first loads (if it asks you to pick a name, pick any). Then come back here.'
+    try { Start-Process $subUrl } catch { Write-Info "Open this page yourself: $subUrl" }
+    Pause-Step 'When the Workers page has loaded'
+    $dep = Invoke-Native 'npx' @('wrangler','deploy')
+  }
+  return $dep
+}
+
 function Restore-KvViaWrangler([string]$toml) {
   # Fallback when the Cloudflare API token cannot use KV: your Wrangler sign-in can. Finds the FORMS_KV id (creates the namespace only if
   # it does not exist) and writes it over the placeholder in wrangler.toml. Never prints a token. Returns $true when the id was written.
@@ -1664,7 +1721,7 @@ function Invoke-AddAi {
     $m = Invoke-Native 'npx' @('wrangler','d1','execute','tophcomm-analytics','--remote','--file=migrations/0001_init.sql','--yes')
     Must 'Creating the analytics tables' $m 'Read the error above. The file is safe to run more than once.'
     Write-Ok 'Analytics tables are ready'
-    Must 'Worker deploy' (Invoke-Native 'npx' @('wrangler','deploy')) 'If it names the ai binding, accept the Workers AI terms once: Cloudflare Dashboard > AI > Workers AI. If it names a route or zone problem, run GO-LIVE.bat -From cloudflare.'
+    Must 'Worker deploy' (Invoke-WorkerDeploy) 'If it names the ai binding, accept the Workers AI terms once: Cloudflare Dashboard > AI > Workers AI. If it names a route or zone problem, run GO-LIVE.bat -From cloudflare.'
     Write-Ok 'Worker deployed with the AI assistant and analytics'
   } finally { Pop-Location }
 
@@ -1714,7 +1771,7 @@ function Invoke-FixFormRouting {
 
   Push-Location $wdir
   try {
-    Must 'Worker deploy' (Invoke-Native 'npx' @('wrangler','deploy')) 'If it names a route or zone problem, run GO-LIVE.bat -From cloudflare. If it names the send_email binding, turn on Email Routing for tophcomm.systems (Cloudflare Dashboard > Email > Email Routing) and run this again.'
+    Must 'Worker deploy' (Invoke-WorkerDeploy) 'If it names a route or zone problem, run GO-LIVE.bat -From cloudflare. If it names the send_email binding, turn on Email Routing for tophcomm.systems (Cloudflare Dashboard > Email > Email Routing) and run this again.'
     Write-Ok 'Worker deployed with the Cloudflare mail binding'
   } finally { Pop-Location }
 
@@ -1793,7 +1850,7 @@ function Invoke-FixForm {
   Push-Location $wdir
   try {
     Apply-InsightsBindings $toml
-    Must 'Worker deploy' (Invoke-Native 'npx' @('wrangler','deploy')) 'If it names a route or zone problem, run GO-LIVE.bat -From cloudflare.'
+    Must 'Worker deploy' (Invoke-WorkerDeploy) 'If it names a route or zone problem, run GO-LIVE.bat -From cloudflare.'
     Write-Ok 'Worker deployed'
     $json = ConvertTo-Json -InputObject @{ RESEND_API_KEY = $script:ResendKey } -Compress
     $r = Invoke-Native 'npx' @('wrangler','secret','bulk') -Quiet -StdIn $json

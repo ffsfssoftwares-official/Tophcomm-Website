@@ -133,18 +133,18 @@ check("-FixForm runs the key-free Email Routing fix, and -FixFormResend keeps th
 check("the form fix requires a Resend key (Enter does not skip; three bad tries stop)", /Ensure-ResendKey -Required/.test(ps) && /\[switch\]\$Required/.test(ps) && /if \(\$Required\) \{ Stop-GoLive 'No valid Resend key/.test(ps));
 const fixBody = ps.slice(ps.indexOf("function Invoke-FixForm"), ps.indexOf("# ================================================================== MAIN"));
 check("the form fix sets ONLY RESEND_API_KEY on the Worker and does not rotate other secrets", /RESEND_API_KEY = \$script:ResendKey/.test(fixBody) && !/TURNSTILE_SECRET|IP_HASH_SALT|Get-TurnstileSecret/.test(fixBody));
-check("the form fix runs the Resend domain and DNS step, deploys, then confirms /health reports mail true", /Phase-Email/.test(fixBody) && /wrangler','deploy/.test(fixBody) && /\/health/.test(fixBody) && /\.mail -eq \$true/.test(fixBody));
+check("the form fix runs the Resend domain and DNS step, deploys, then confirms /health reports mail true", /Phase-Email/.test(fixBody) && /(wrangler','deploy|Invoke-WorkerDeploy)/.test(fixBody) && /\/health/.test(fixBody) && /\.mail -eq \$true/.test(fixBody));
 check("the form fix tells the user how to test and to swap in a sending-only key later", /NOW TEST THE WEBSITE/.test(fixBody) && /Sending access/.test(fixBody));
 check("Stop-GoLive names the right batch file for each mode", /if \(\$FixForm -or \$FixFormResend\) \{ Write-Host '  Fix that, then run FIX-FORM\.bat again\./.test(ps));
 {
-  const rt = ps.slice(ps.indexOf("function Update-WorkerMailConfig"), ps.indexOf("function Invoke-FixForm {"));
+  const rt = ps.slice(ps.indexOf("function Update-WorkerMailConfig"), ps.indexOf("function Ensure-AccessValues"));
   const rf = ps.slice(ps.indexOf("function Invoke-FixFormRouting"), ps.indexOf("function Invoke-FixForm {"));
   check("the default form fix needs no Resend key, no Resend call and never asks for a secret", !/Ensure-ResendKey|Phase-Email|Test-MailPath|Test-ResendKeyLive|Ask-Secret|Read-Hidden|RESEND_API_KEY|api\.resend\.com/.test(rf));
-  check("the default form fix signs in to Wrangler, deploys the Worker and checks /health reports mail true", /Ensure-WranglerLogin/.test(rf) && /wrangler','deploy/.test(rf) && /\/health/.test(rf) && /\.mail -eq \$true/.test(rf));
+  check("the default form fix signs in to Wrangler, deploys the Worker and checks /health reports mail true", /Ensure-WranglerLogin/.test(rf) && /(wrangler','deploy|Invoke-WorkerDeploy)/.test(rf) && /\/health/.test(rf) && /\.mail -eq \$true/.test(rf));
   check("the form fix adds NOTIFY_TO and the send_email MAIL binding to an older wrangler.toml in place", /function Update-WorkerMailConfig/.test(rt) && /NOTIFY_TO/.test(rt) && /\[\[send_email\]\]/.test(rt) && /name = "MAIL"/.test(rt) && /WriteAllText/.test(rt));
   check("the vars section is patched with the Regex instance Replace (the static overload has no count)", /New-Object Text\.RegularExpressions\.Regex/.test(rt) && !/\[regex\]::Replace/.test(rt));
   check("wrangler.toml is written without a byte order mark so the TOML parser accepts it", /UTF8Encoding\(\$false\)/.test(rt));
-  check("a reset wrangler.toml is restored from Cloudflare first (the only step that needs a token), before the mail settings are added", /function Restore-WorkerToml/.test(rt) && rf.indexOf("Restore-WorkerToml") > -1 && rf.indexOf("Restore-WorkerToml") < rf.indexOf("Update-WorkerMailConfig"));
+  check("a reset wrangler.toml is restored from Cloudflare first (the only step that needs a token), before the mail settings are added", /function Restore-WorkerToml/.test(ps) && rf.indexOf("Restore-WorkerToml") > -1 && rf.indexOf("Restore-WorkerToml") < rf.indexOf("Update-WorkerMailConfig"));
   check("the form fix explains each mail failure code and what to do", ["mail_unverified_inbox","mail_sender","mail_not_set_up","spam_check"].every((c) => rf.includes(c)));
   check("the form fix tells the user to deploy the site if the page shows no code", /GO-LIVE\.bat -Only github,deploy/.test(rf));
 }
@@ -163,7 +163,7 @@ check("the Worker /health reports only a boolean for mail, never a key or an add
   check("AddAi asks for no secret and no token (Wrangler sign-in only)", !/Ask-Secret|Read-Hidden|Ensure-CfToken|Collect-Secrets/.test(fn) && /Ensure-WranglerLogin/.test(fn));
   check("AddAi creates the D1 database only when it does not exist, in Asia Pacific, with prompts answered non-interactively", /Get-AnalyticsDbId \$wdir/.test(fn) && /'d1','create','tophcomm-analytics','--location','apac'\) -StdIn 'n'/.test(fn));
   check("AddAi runs the migration against the remote database from the migration file", /'d1','execute','tophcomm-analytics','--remote','--file=migrations\/0001_init\.sql','--yes'/.test(fn));
-  check("AddAi deploys the Worker and then checks /health for analytics and chat", /'wrangler','deploy'/.test(fn) && /\$o\.chat -eq \$true/.test(fn) && /\$o\.analytics -eq \$true/.test(fn));
+  check("AddAi deploys the Worker and then checks /health for analytics and chat", /('wrangler','deploy'|Invoke-WorkerDeploy)/.test(fn) && /\$o\.chat -eq \$true/.test(fn) && /\$o\.analytics -eq \$true/.test(fn));
   check("AddAi restores a reset wrangler.toml and keeps the mail settings before patching", fn.indexOf("Restore-WorkerToml") > 0 && fn.indexOf("Restore-WorkerToml") < fn.indexOf("Update-WorkerInsightsConfig") && /Update-WorkerMailConfig/.test(fn));
   const setupFn = ps.slice(ps.indexOf("function Invoke-SetupAll"), ps.indexOf("# ================================================================== MAIN"));
   const allBat = readFileSync("SETUP-ALL.bat", "latin1");
@@ -191,6 +191,15 @@ check("the Worker /health reports only a boolean for mail, never a key or an add
     check("the Wrangler fallback reads each namespace as its own block and never needs a token", /\\\{\[\^\{\}\]\*\\\}/.test(kvfn) && !/CfToken|CLOUDFLARE_API_TOKEN/.test(kvfn));
     check("the Wrangler fallback writes the id over the placeholder only", /Replace\('REPLACE_WITH_KV_NAMESPACE_ID', \$kvId\)/.test(kvfn));
     check("the API token is removed from the environment before the Wrangler fallback runs (both sites)", !/Restore-KvViaWrangler[^\n]*\n[^\n]*CLOUDFLARE_API_TOKEN\s*=/.test(ps) && (ps.match(/Remove-Item Env:CLOUDFLARE_API_TOKEN[^\n]*\n\s*if \(\(Get-Content -LiteralPath \$toml -Raw\) -match 'REPLACE_WITH_KV_NAMESPACE_ID'\) \{ \[void\]\(Restore-KvViaWrangler/g) || []).length === 2);
+  }
+  {
+    const dep = ps.slice(ps.indexOf("function Invoke-WorkerDeploy"), ps.indexOf("function Restore-KvViaWrangler"));
+    const acc = ps.slice(ps.indexOf("function Ensure-AccessValues"), ps.indexOf("function Invoke-WorkerDeploy"));
+    check("every Worker deploy goes through one helper", (ps.match(/Must 'Worker deploy' \(Invoke-WorkerDeploy\)/g) || []).length === 4 && !/Must 'Worker deploy' \(Invoke-Native/.test(ps));
+    check("the deploy helper fills the Access values first", /Ensure-AccessValues \$tomlPath/.test(dep) && dep.indexOf("Ensure-AccessValues") < dep.indexOf("wrangler','deploy"));
+    check("a missing workers.dev subdomain (10063) opens the Workers page, waits, and retries the deploy once", /10063\|workers\\\.dev subdomain/.test(dep) && /Start-Process \$subUrl/.test(dep) && /Pause-Step/.test(dep) && (dep.match(/wrangler','deploy'/g) || []).length === 2);
+    check("the Access step takes the saved values, then asks once, validates the AUD tag and never blocks the deploy", /Get-State 'accessTeamDomain'/.test(acc) && /Get-State 'accessAud'/.test(acc) && /\^\[0-9a-f\]\{64\}\$/.test(acc) && /-Optional/.test(acc) && !/Stop-GoLive/.test(acc));
+    check("the Access step writes only the two public values and prints neither a token nor a key", /ACCESS_TEAM_DOMAIN/.test(acc) && /ACCESS_AUD/.test(acc) && !/CfToken|ResendKey|CLOUDFLARE_API_TOKEN/.test(acc));
   }
   check("AddAi keeps a safety copy of wrangler.toml before patching it, and git ignores it", fn.indexOf("wrangler.toml") > 0 && /toml \+ '\.bak'/.test(fn) && /'wrangler\.toml\.bak'/.test(ps));
   check("AddAi tells the owner the next step (GO-LIVE.bat -Only github,deploy)", /GO-LIVE\.bat -Only github,deploy/.test(fn));
