@@ -345,6 +345,21 @@ function Sync-SelfScript {
       Write-Info 'Updated go-live\go-live.ps1 to match this GO-LIVE.bat (the folder copy was older).'
     }
   } catch { Write-Warn2 "Could not compare go-live.ps1 with this file: $($_.Exception.Message)" }
+  # The launcher also carries the newest Cloudflare setup script, so replacing only the .bat is enough to get its fixes.
+  try {
+    $mj = $raw.IndexOf('::MJS' + '-BEGIN'); $mz = $raw.IndexOf('::MJS' + '-END')
+    if ($mj -ge 0 -and $mz -gt $mj) {
+      $mjsBody = $raw.Substring($mj + 11, $mz - $mj - 11).TrimStart("`r", "`n").Replace("`r`n", "`n")
+      $mjsTarget = Join-Path $Root 'scripts\cloudflare-bootstrap.mjs'
+      $mjsHave = ''
+      if (Test-Path -LiteralPath $mjsTarget) { $mjsHave = ([IO.File]::ReadAllText($mjsTarget)).Replace("`r`n", "`n") }
+      if ($mjsHave.TrimEnd() -ne $mjsBody.TrimEnd()) {
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $mjsTarget) | Out-Null
+        [IO.File]::WriteAllText($mjsTarget, $mjsBody, (New-Object Text.ASCIIEncoding))
+        Write-Info 'Updated scripts\cloudflare-bootstrap.mjs to match this launcher (the folder copy was older).'
+      }
+    }
+  } catch { Write-Warn2 "Could not compare cloudflare-bootstrap.mjs with this file: $($_.Exception.Message)" }
 }
 
 function Phase-Verify {
@@ -1801,6 +1816,7 @@ try {
   foreach ($onlyName in @($Only -split '[,; ]+' | Where-Object { $_ })) {
     if ($Phases -notcontains $onlyName) { Stop-GoLive "Unknown phase '$onlyName'." ("Use one of: " + ($Phases -join ', ')) }
   }
+  Sync-SelfScript
   if ($SetupAll) { Invoke-SetupAll } elseif ($AddAi) { Invoke-AddAi } elseif ($FixFormResend) { Invoke-FixForm } elseif ($FixForm) { Invoke-FixFormRouting } else {
     Show-Board
     Collect-Secrets

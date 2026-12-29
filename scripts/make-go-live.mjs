@@ -5,6 +5,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 
 export const MARKER = "::PS-BEGIN";
 const ps = readFileSync("go-live/go-live.ps1", "utf8").replace(/\r\n/g, "\n");
+const mjs = readFileSync("scripts/cloudflare-bootstrap.mjs", "utf8").replace(/\r\n/g, "\n").replace(/\n$/, "");
 
 // Reads this very file, cuts everything after the marker line, runs it as a script block. Arguments: -Flag switches, and
 // -From <phase> / -Only <phase,phase> take a value. `preset` forces extra switches (used by FIX-FORM.bat).
@@ -47,6 +48,10 @@ function build({ file, title, banner, needs, preset, okLines, failLines }) {
     ")",
     "pause",
     "exit /b %RC%",
+    // Never read by cmd (it exits above). Carried so replacing only this file also brings the newest Cloudflare setup script.
+    "::MJS-BEGIN",
+    ...mjs.split("\n"),
+    "::MJS-END",
     MARKER,
   ];
   const out = launcher.join("\r\n") + "\r\n" + ps.split("\n").join("\r\n");

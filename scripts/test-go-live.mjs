@@ -66,7 +66,7 @@ check("GO-LIVE.bat has exactly one marker line", idx > 0 && bat.indexOf(MARK, id
 const embedded = bat.slice(idx + MARK.length + 2).replace(/\r\n/g, "\n");
 check("the PowerShell inside GO-LIVE.bat is identical to go-live/go-live.ps1 (run: node scripts/make-go-live.mjs)", embedded === ps.replace(/\r\n/g, "\n"));
 const launcher = bat.slice(0, idx);
-check("launcher exits before the embedded script (cmd never reads it)", /exit \/b %RC%\r\n$/.test(launcher));
+check("launcher exits before the embedded script (cmd never reads it)", /exit \/b %RC%\r\n(::MJS-BEGIN[\s\S]*::MJS-END\r\n)?$/.test(launcher));
 const cmdLine = launcher.split("\r\n").find((l) => l.startsWith("powershell "));
 check("powershell command line is under cmd's 8191 character limit", !!cmdLine && cmdLine.length < 4000, `${cmdLine?.length}`);
 check("marker is found at run time with an offset that skips the marker line", /IndexOf\('::PS'\+'-BEGIN'\)/.test(launcher) && /Substring\(\$i\+10\)/.test(launcher) && MARK.length === 10);
@@ -128,7 +128,7 @@ check("the PowerShell inside FIX-FORM.bat is identical to go-live/go-live.ps1", 
 const fixCmd = fixBat.slice(0, fixIdx).split("\r\n").find((l) => l.startsWith("powershell "));
 check("FIX-FORM.bat forces -FixForm and stays under cmd's line limit", !!fixCmd && /\$h\['FixForm'\]=\$true;/.test(fixCmd) && fixCmd.length < 4000);
 check("both launchers pass -From and -Only <value> through as values (a bare -Only would break the phase list)", [cmdLine, fixCmd].every((l) => l && /\$n -eq 'From' -or \$n -eq 'Only'/.test(l) && /\$h\[\$n\]=\$a\[\$k\]/.test(l)));
-check("FIX-FORM.bat exits before the embedded script and never echoes a key", /exit \/b %RC%\r\n$/.test(fixBat.slice(0, fixIdx)) && !/echo[^\r]*re_[A-Za-z0-9]{10}/.test(fixBat.slice(0, fixIdx)));
+check("FIX-FORM.bat exits before the embedded script and never echoes a key", /exit \/b %RC%\r\n(::MJS-BEGIN[\s\S]*::MJS-END\r\n)?$/.test(fixBat.slice(0, fixIdx)) && !/echo[^\r]*re_[A-Za-z0-9]{10}/.test(fixBat.slice(0, fixIdx)));
 check("-FixForm runs the key-free Email Routing fix, and -FixFormResend keeps the old Resend flow", /\[switch\]\$FixForm/.test(ps) && /if \(\$FixFormResend\) \{ Invoke-FixForm \} elseif \(\$FixForm\) \{ Invoke-FixFormRouting \} else \{/.test(ps));
 check("the form fix requires a Resend key (Enter does not skip; three bad tries stop)", /Ensure-ResendKey -Required/.test(ps) && /\[switch\]\$Required/.test(ps) && /if \(\$Required\) \{ Stop-GoLive 'No valid Resend key/.test(ps));
 const fixBody = ps.slice(ps.indexOf("function Invoke-FixForm"), ps.indexOf("# ================================================================== MAIN"));
@@ -178,6 +178,11 @@ check("the Worker /health reports only a boolean for mail, never a key or an add
   const bk = ps.slice(ps.indexOf("function Test-BookingLive"), ps.indexOf("function Invoke-AddAi"));
   check("the live booking test reads the slot list, reports free times, and explains off, empty and old-Worker cases", /api\/booking\/slots/.test(bk) && /free times/.test(bk) && /switched off/.test(bk) && /no free times/.test(bk) && /SETUP-ALL\.bat/.test(bk));
   check("AddAi and the live checks both test the booking calendar", /\[void\]\(Test-BookingLive\)/.test(fn) && /Booking calendar answers/.test(ps));
+  const mjsSrc = readFileSync("scripts/cloudflare-bootstrap.mjs", "utf8").replace(/\r\n/g, "\n").replace(/\n$/, "");
+  const carried = allBat.slice(allBat.indexOf("::MJS-BEGIN") + 11, allBat.indexOf("::MJS-END")).replace(/^\r?\n/, "").replace(/\r\n/g, "\n").replace(/\n$/, "");
+  check("every launcher carries the newest Cloudflare setup script, so replacing only the .bat brings its fixes", carried === mjsSrc && allBat.indexOf("::MJS-BEGIN") < allBat.indexOf("::PS-BEGIN") && allBat.indexOf("::MJS-END") < allBat.indexOf("::PS-BEGIN"));
+  check("the carried script comes after the batch file's exit, so cmd never runs it", allBat.indexOf("exit /b %RC%") < allBat.indexOf("::MJS-BEGIN"));
+  check("the engine syncs the carried setup script at the start of every run", /Sync-SelfScript\r?\n\s+if \(\$SetupAll\)/.test(ps) && /cloudflare-bootstrap\.mjs/.test(ps.slice(ps.indexOf("function Sync-SelfScript"), ps.indexOf("function Sync-SelfScript") + 2500)));
   check("AddAi keeps a safety copy of wrangler.toml before patching it, and git ignores it", fn.indexOf("wrangler.toml") > 0 && /toml \+ '\.bak'/.test(fn) && /'wrangler\.toml\.bak'/.test(ps));
   check("AddAi tells the owner the next step (GO-LIVE.bat -Only github,deploy)", /GO-LIVE\.bat -Only github,deploy/.test(fn));
   const cfg = ps.slice(ps.indexOf("function Update-WorkerInsightsConfig"), ps.indexOf("function Apply-InsightsBindings"));
