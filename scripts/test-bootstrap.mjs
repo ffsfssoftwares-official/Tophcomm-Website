@@ -51,5 +51,18 @@ assert.equal(db.creates - createsAfterFirst, 0, `second run must create nothing,
 assert.equal(second.kvId, "kv123");
 
 assert.ok(!JSON.stringify([...lines, first, second]).includes("SECRET-VALUE-MUST-NOT-PRINT"), "the Turnstile secret must never be printed or returned");
+// A token without Account > Email Routing Addresses > Edit must not stop the whole setup.
+{
+  const { fn: inner, db: db2 } = fakeCloudflare();
+  const denied = async (url, init = {}) => {
+    const u = new URL(url);
+    if (u.pathname.endsWith("/email/routing/addresses")) return new Response(JSON.stringify({ success: false, errors: [{ code: 10000, message: "Authentication error" }] }), { status: 403 });
+    return inner(url, init);
+  };
+  const noPerm = []; const res = await bootstrap({ fetchImpl: denied, token: "t", accountId: "a", log: (x) => noPerm.push(x) });
+  assert.equal(res.kvId, "kv123", "the rest of the setup still completes");
+  assert.equal(db2.rules.length, ALIASES.length, "aliases are still created");
+  assert.ok(noPerm.some((l) => /destination address skipped/.test(l) && /Email Routing Addresses/.test(l)), "the skipped step is explained");
+}
 await assert.rejects(() => bootstrap({ fetchImpl: fn, token: "", accountId: "" }), /CLOUDFLARE_API_TOKEN/);
 console.log("bootstrap: all checks passed (idempotent, plan mode silent, no secret output)");

@@ -77,13 +77,21 @@ export async function bootstrap({ fetchImpl = fetch, token, accountId, plan = fa
 
   // ---- Email Routing
   await write("POST", `/zones/${zone}/email/routing/enable`, {}, "Email Routing enabled (adds MX and SPF records)").catch((e) => log(`! Email Routing enable: ${e.message}`));
-  const addresses = await api("GET", `/accounts/${accountId}/email/routing/addresses?per_page=50`).catch(() => []);
-  const dest = addresses.find((a) => a.email === FORWARD_TO);
-  if (!dest) {
-    await write("POST", `/accounts/${accountId}/email/routing/addresses`, { email: FORWARD_TO }, `destination address ${FORWARD_TO}`);
-    out.needsVerification.push(`Open the verification email Cloudflare sends to ${FORWARD_TO} and click the link. Routing does not forward until you do.`);
-  } else if (!dest.verified) {
-    out.needsVerification.push(`${FORWARD_TO} is added but not verified. Click the link in Cloudflare's email.`);
+  // The destination address needs Account > Email Routing Addresses > Edit. Without it this step is skipped, not fatal:
+  // the Gmail address was verified earlier, so forwarding keeps working and the rest of the setup carries on.
+  let addresses = null;
+  try { addresses = await api("GET", `/accounts/${accountId}/email/routing/addresses?per_page=50`); }
+  catch (e) { log(`! destination address skipped: ${e.message}. Add Account > Email Routing Addresses > Edit to the token to manage it from here.`); }
+  if (addresses) {
+    const dest = addresses.find((a) => a.email === FORWARD_TO);
+    if (!dest) {
+      try {
+        await write("POST", `/accounts/${accountId}/email/routing/addresses`, { email: FORWARD_TO }, `destination address ${FORWARD_TO}`);
+        out.needsVerification.push(`Open the verification email Cloudflare sends to ${FORWARD_TO} and click the link. Routing does not forward until you do.`);
+      } catch (e) { log(`! destination address not added: ${e.message}`); }
+    } else if (!dest.verified) {
+      out.needsVerification.push(`${FORWARD_TO} is added but not verified. Click the link in Cloudflare's email.`);
+    }
   }
   const rules = await api("GET", `/zones/${zone}/email/routing/rules?per_page=50`).catch(() => []);
   for (const alias of ALIASES) {
