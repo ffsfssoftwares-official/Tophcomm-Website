@@ -201,6 +201,11 @@ check("the Worker /health reports only a boolean for mail, never a key or an add
     check("the Access step takes the saved values, then asks once, validates the AUD tag and never blocks the deploy", /Get-State 'accessTeamDomain'/.test(acc) && /Get-State 'accessAud'/.test(acc) && /\^\[0-9a-f\]\{64\}\$/.test(acc) && /-Optional/.test(acc) && !/Stop-GoLive/.test(acc));
     check("the Access step writes only the two public values and prints neither a token nor a key", /ACCESS_TEAM_DOMAIN/.test(acc) && /ACCESS_AUD/.test(acc) && !/CfToken|ResendKey|CLOUDFLARE_API_TOKEN/.test(acc));
   }
+  {
+    const chk = ps.slice(ps.indexOf("function Phase-Checks"), ps.indexOf("function Show-Board"));
+    check("the console gate check does not follow redirects and accepts only 302, 401 or 403 (never 200)", /MaximumRedirection 0/.test(chk) && /@\(302,401,403\) -contains \$gcode/.test(chk) && !/@\(401,403,302,200\)/.test(chk));
+    check("the closing list reads form mail from /health and no longer asks for a Resend key", /\$hm\.Json\.mail -eq \$true/.test(chk) && !/Resend key not set/.test(chk) && /FIX-FORM\.bat \(it needs no key\)/.test(chk));
+  }
   check("AddAi keeps a safety copy of wrangler.toml before patching it, and git ignores it", fn.indexOf("wrangler.toml") > 0 && /toml \+ '\.bak'/.test(fn) && /'wrangler\.toml\.bak'/.test(ps));
   check("AddAi tells the owner the next step (GO-LIVE.bat -Only github,deploy)", /GO-LIVE\.bat -Only github,deploy/.test(fn));
   const cfg = ps.slice(ps.indexOf("function Update-WorkerInsightsConfig"), ps.indexOf("function Apply-InsightsBindings"));

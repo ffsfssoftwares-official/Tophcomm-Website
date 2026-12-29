@@ -1539,11 +1539,21 @@ function Phase-Checks {
   [void](Test-Url 'Security headers present' "$SiteBase/" @(200) { param($b, $h) ($h -ne $null) -and (("$($h['Content-Security-Policy'])$($h['Content-Security-Policy-Report-Only'])") -ne '') -and ("$($h['X-Content-Type-Options'])" -eq 'nosniff') } -WarnOnly)
   [void](Test-Url 'Forms Worker answers' "$FormsBase/api/config" @(200) { param($b) $b -match 'version' })
   [void](Test-Url 'Booking calendar answers' "$FormsBase/api/booking/slots" @(200) { param($b) $b -match '"ok":\s*true' } -WarnOnly)
-  $gate = Test-Url 'Console API is locked behind Cloudflare Access' "$FormsBase/api/admin/state" @(401,403,302,200) { param($b) $b -notmatch '"ok":\s*true' -and $b -notmatch '"draft"' } -WarnOnly
+  # The console API must refuse a request with no sign-in. Redirects are NOT followed: Access answers 302 to its login page and the Worker
+  # answers 401 itself. A followed redirect ends as HTTP 200 (the login page), which proves less, so 200 is not accepted here.
+  $gcode = 0; $gtxt = ''
+  try { $gr = Invoke-WebRequest -Uri "$FormsBase/api/admin/state" -UseBasicParsing -TimeoutSec 25 -MaximumRedirection 0; $gcode = [int]$gr.StatusCode; $gtxt = [string]$gr.Content }
+  catch { try { $gcode = [int]$_.Exception.Response.StatusCode } catch { $gcode = 0 } }
+  $gate = (@(302,401,403) -contains $gcode) -and ($gtxt -notmatch '"draft"')
+  $gateLabel = "Console API refuses a request with no sign-in  ($FormsBase/api/admin/state -> HTTP $gcode)"
+  if ($gate) { Write-Ok $gateLabel; [void]$script:Results.Add('PASS  Console API gate') }
+  else { Write-Warn2 ($gateLabel + '. Open that address in a private window: it must show the Cloudflare Access sign-in, never data.') }
   [void](Test-Url 'www redirects to the main site' "https://www.$Domain/" @(200) -WarnOnly)
 
   # things the script can see for itself, so the list at the end shows only what is really left
   $mailState = 'unknown'; $dnssecState = 'unknown'
+  $hm = Invoke-Http 'GET' "$FormsBase/health"
+  $mailOk = [bool]($hm.Code -eq 200 -and $hm.Json -and $hm.Json.mail -eq $true)
   $zidC = Get-State 'zoneId'; $acctC = Get-State 'accountId'
   if ($script:CfToken -and $zidC -and $acctC) {
     $dn = Cf 'GET' "/zones/$zidC/dnssec" -AllowFail
@@ -1573,7 +1583,8 @@ function Phase-Checks {
   [void]$todo.Add('Send a test message through the contact form and the quote wizard; confirm the email arrives.')
   [void]$todo.Add('Console > Bookings: check your call hours (the built-in calendar is on by default; a Cal.com link under Integrations is optional). Console > Partners: names and photos.')
   [void]$todo.Add('Read the warnings above, then tighten DMARC to p=quarantine after two weeks of clean reports.')
-  if (-not $script:ResendKey) { [void]$todo.Add('Resend key not set: run GO-LIVE.bat -From email, or follow runbook step E1, so the forms can email you.') }
+  if ($mailOk) { Write-Host '   (done) The Worker reports form mail is set up (Cloudflare Email Routing, no key needed).' -ForegroundColor DarkGreen }
+  else { [void]$todo.Add('The Worker does not report form mail as set up yet: run FIX-FORM.bat (it needs no key) so the forms can email you.') }
   $i = 0
   foreach ($t in $todo) { $i++; Write-Host ("   {0}. {1}" -f $i, $t) }
   if (Get-State 'needsYou') {
