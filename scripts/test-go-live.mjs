@@ -13,7 +13,7 @@ const MARK = "::PS-BEGIN";
 check("GO-LIVE.bat is ASCII only", !/[^\x00-\x7F]/.test(bat));
 {
   const fix = ps.slice(ps.indexOf("function Invoke-FixForm"));
-  check("FIX-FORM restores a reset wrangler.toml from the Cloudflare account instead of stopping", /Restoring wrangler\.toml from Cloudflare/.test(fix) && /cloudflare-bootstrap\.mjs','--write-wrangler'/.test(fix));
+  check("FIX-FORM restores a reset wrangler.toml from the Cloudflare account instead of stopping", /Restoring wrangler\.toml from Cloudflare/.test(fix) && /cloudflare-bootstrap\.mjs','--restore-only','--write-wrangler'/.test(fix));
   check("FIX-FORM no longer stops on the KV placeholder before asking for the token", fix.indexOf("wrangler.toml still has the KV placeholder.' 'Run GO-LIVE.bat first") === -1);
   check("FIX-FORM restores wrangler.toml only after the token is accepted", fix.indexOf("Ensure-CfToken") > -1 && fix.indexOf("Ensure-CfToken") < fix.indexOf("Restoring wrangler.toml from Cloudflare"));
   check("FIX-FORM still refuses to deploy if the placeholder survives the restore", /still has the KV placeholder after restoring/.test(fix));
@@ -183,6 +183,15 @@ check("the Worker /health reports only a boolean for mail, never a key or an add
   check("every launcher carries the newest Cloudflare setup script, so replacing only the .bat brings its fixes", carried === mjsSrc && allBat.indexOf("::MJS-BEGIN") < allBat.indexOf("::PS-BEGIN") && allBat.indexOf("::MJS-END") < allBat.indexOf("::PS-BEGIN"));
   check("the carried script comes after the batch file's exit, so cmd never runs it", allBat.indexOf("exit /b %RC%") < allBat.indexOf("::MJS-BEGIN"));
   check("the engine syncs the carried setup script at the start of every run", /Sync-SelfScript\r?\n\s+if \(\$SetupAll\)/.test(ps) && /cloudflare-bootstrap\.mjs/.test(ps.slice(ps.indexOf("function Sync-SelfScript"), ps.indexOf("function Sync-SelfScript") + 2500)));
+  {
+    const kvfn = ps.slice(ps.indexOf("function Restore-KvViaWrangler"), ps.indexOf("function Restore-WorkerToml"));
+    check("both wrangler.toml restores use the restore-only mode (no zone, DNS, email or Turnstile calls)", (ps.match(/'--restore-only','--write-wrangler'/g) || []).length === 2);
+    check("a KV id still missing after the token path is read through Wrangler (both restore sites)", (ps.match(/Restore-KvViaWrangler \$toml/g) || []).length === 2);
+    check("the Wrangler fallback lists first and creates the namespace only when none exists", /kv','namespace','list'/.test(kvfn) && /\$attempt -eq 1/.test(kvfn) && /kv','namespace','create','FORMS_KV'/.test(kvfn));
+    check("the Wrangler fallback reads each namespace as its own block and never needs a token", /\\\{\[\^\{\}\]\*\\\}/.test(kvfn) && !/CfToken|CLOUDFLARE_API_TOKEN/.test(kvfn));
+    check("the Wrangler fallback writes the id over the placeholder only", /Replace\('REPLACE_WITH_KV_NAMESPACE_ID', \$kvId\)/.test(kvfn));
+    check("the API token is removed from the environment before the Wrangler fallback runs (both sites)", !/Restore-KvViaWrangler[^\n]*\n[^\n]*CLOUDFLARE_API_TOKEN\s*=/.test(ps) && (ps.match(/Remove-Item Env:CLOUDFLARE_API_TOKEN[^\n]*\n\s*if \(\(Get-Content -LiteralPath \$toml -Raw\) -match 'REPLACE_WITH_KV_NAMESPACE_ID'\) \{ \[void\]\(Restore-KvViaWrangler/g) || []).length === 2);
+  }
   check("AddAi keeps a safety copy of wrangler.toml before patching it, and git ignores it", fn.indexOf("wrangler.toml") > 0 && /toml \+ '\.bak'/.test(fn) && /'wrangler\.toml\.bak'/.test(ps));
   check("AddAi tells the owner the next step (GO-LIVE.bat -Only github,deploy)", /GO-LIVE\.bat -Only github,deploy/.test(fn));
   const cfg = ps.slice(ps.indexOf("function Update-WorkerInsightsConfig"), ps.indexOf("function Apply-InsightsBindings"));

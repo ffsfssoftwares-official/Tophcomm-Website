@@ -64,5 +64,31 @@ assert.ok(!JSON.stringify([...lines, first, second]).includes("SECRET-VALUE-MUST
   assert.equal(db2.rules.length, ALIASES.length, "aliases are still created");
   assert.ok(noPerm.some((l) => /destination address skipped/.test(l) && /Email Routing Addresses/.test(l)), "the skipped step is explained");
 }
+// Restore mode (rebuilding wrangler.toml): a token that cannot use account-level KV must not stop the restore.
+{
+  const calls = [];
+  const kvDenied = async (url, init = {}) => {
+    const p = new URL(url).pathname.replace("/client/v4", ""), m = init.method || "GET";
+    calls.push(m + " " + p);
+    const ok = (result) => new Response(JSON.stringify({ success: true, result }), { status: 200 });
+    if (p.endsWith("/access/organizations")) return ok({ auth_domain: "ffs.cloudflareaccess.com" });
+    if (p.endsWith("/access/apps")) return m === "GET" ? ok([{ name: "Tophcomm console API", aud: "AUD123" }]) : ok({ aud: "AUD123" });
+    return new Response(JSON.stringify({ success: false, errors: [{ code: 10000, message: "Authentication error" }] }), { status: 403 });
+  };
+  const lines = [];
+  const r = await bootstrap({ fetchImpl: kvDenied, token: "t", accountId: "a", restoreOnly: true, log: (x) => lines.push(x) });
+  assert.equal(r.kvId, "", "no KV id when the token cannot read KV");
+  assert.equal(r.accessAud, "AUD123", "the Access tag is still restored");
+  assert.equal(r.accessTeamDomain, "ffs.cloudflareaccess.com", "the Access team domain is still restored");
+  assert.ok(!calls.some((c) => /\/zones|dns_records|email\/routing|challenges|settings|dnssec/.test(c)), "restore mode touches only KV and Access: " + calls.join(" | "));
+  assert.ok(!calls.some((c) => c.startsWith("POST")), "restore mode creates nothing when KV was refused");
+  assert.ok(r.needsVerification.some((l) => /Workers KV Storage/.test(l) && /Wrangler/.test(l)), "the missing KV permission and the fallback are explained");
+  // a token that does have KV still gets the id the normal way
+  const full = fakeCloudflare();
+  full.db.kv.push({ id: "kvABC", title: "FORMS_KV" });
+  const r2 = await bootstrap({ fetchImpl: full.fn, token: "t", accountId: "a", restoreOnly: true, log: () => {} });
+  assert.equal(r2.kvId, "kvABC", "restore mode reads the existing KV namespace when allowed");
+  assert.equal(full.db.dns.length + full.db.rules.length + full.db.widgets.length, 0, "restore mode writes no DNS, email or Turnstile records");
+}
 await assert.rejects(() => bootstrap({ fetchImpl: fn, token: "", accountId: "" }), /CLOUDFLARE_API_TOKEN/);
 console.log("bootstrap: all checks passed (idempotent, plan mode silent, no secret output)");

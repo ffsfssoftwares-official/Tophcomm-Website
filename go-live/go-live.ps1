@@ -1461,6 +1461,40 @@ function Update-WorkerMailConfig([string]$toml) {
   } else { Write-Ok 'wrangler.toml already has the Cloudflare mail settings' }
 }
 
+function Restore-KvViaWrangler([string]$toml) {
+  # Fallback when the Cloudflare API token cannot use KV: your Wrangler sign-in can. Finds the FORMS_KV id (creates the namespace only if
+  # it does not exist) and writes it over the placeholder in wrangler.toml. Never prints a token. Returns $true when the id was written.
+  $wdir = Split-Path -Parent $toml
+  $acctKv = [string](Get-State 'accountId' (Cfg 'cloudflareAccountId' ''))
+  $kvId = ''
+  Write-Info 'Reading the KV namespace through your Wrangler sign-in instead.'
+  try {
+    if ($acctKv -match $RxAcct) { $env:CLOUDFLARE_ACCOUNT_ID = $acctKv }
+    foreach ($attempt in 1..2) {
+      Push-Location $wdir
+      try { $rk = Invoke-Native 'npx' @('wrangler','kv','namespace','list') -Quiet } finally { Pop-Location }
+      if ($rk.Code -eq 0) {
+        foreach ($mk in [regex]::Matches([string]$rk.Out, '\{[^{}]*\}')) {
+          $blk = $mk.Value
+          if ($blk -match '"title"\s*:\s*"FORMS_KV"' -and $blk -match '"id"\s*:\s*"([0-9a-fA-F]{32})"') { $kvId = $Matches[1]; break }
+        }
+      }
+      if ($kvId) { break }
+      if ($attempt -eq 1) {
+        Write-Info 'No FORMS_KV namespace was found. Creating it through Wrangler.'
+        Push-Location $wdir
+        try { [void](Invoke-Native 'npx' @('wrangler','kv','namespace','create','FORMS_KV') -Quiet) } finally { Pop-Location }
+      }
+    }
+  } finally { Remove-Item Env:CLOUDFLARE_ACCOUNT_ID -ErrorAction SilentlyContinue }
+  if (-not $kvId) { return $false }
+  $tt = [IO.File]::ReadAllText($toml)
+  $tt = $tt.Replace('REPLACE_WITH_KV_NAMESPACE_ID', $kvId)
+  [IO.File]::WriteAllText($toml, $tt, (New-Object Text.UTF8Encoding($false)))
+  Write-Ok 'KV namespace id restored through your Wrangler sign-in'
+  return $true
+}
+
 function Restore-WorkerToml([string]$toml) {
   # wrangler.toml loses its Cloudflare values when a newer package is unzipped over the folder. Put them back from the account.
   if ((Get-Content -LiteralPath $toml -Raw) -notmatch 'REPLACE_WITH_KV_NAMESPACE_ID') { return }
@@ -1473,10 +1507,11 @@ function Restore-WorkerToml([string]$toml) {
   Set-State 'accountId' $acctFix
   $env:CLOUDFLARE_API_TOKEN = $script:CfToken; $env:CLOUDFLARE_ACCOUNT_ID = $acctFix
   try {
-    $rf = Invoke-Native 'node' @('scripts/cloudflare-bootstrap.mjs','--write-wrangler')
+    $rf = Invoke-Native 'node' @('scripts/cloudflare-bootstrap.mjs','--restore-only','--write-wrangler')
     Must 'Restoring wrangler.toml from Cloudflare' $rf 'Read the error above. Usually a missing token permission (runbook step C3).'
   } finally { Remove-Item Env:CLOUDFLARE_API_TOKEN -ErrorAction SilentlyContinue; Remove-Item Env:CLOUDFLARE_ACCOUNT_ID -ErrorAction SilentlyContinue }
-  if ((Get-Content -LiteralPath $toml -Raw) -match 'REPLACE_WITH_KV_NAMESPACE_ID') { Stop-GoLive 'wrangler.toml still has the KV placeholder after restoring.' 'Run GO-LIVE.bat -Only cloudflare, then run FIX-FORM.bat again.' }
+  if ((Get-Content -LiteralPath $toml -Raw) -match 'REPLACE_WITH_KV_NAMESPACE_ID') { [void](Restore-KvViaWrangler $toml) }
+  if ((Get-Content -LiteralPath $toml -Raw) -match 'REPLACE_WITH_KV_NAMESPACE_ID') { Stop-GoLive 'wrangler.toml still has the KV placeholder after restoring.' 'Check that the Wrangler sign-in finished (click Allow within two minutes), or add Account > Workers KV Storage > Edit to the Cloudflare token (Edit it, do not Roll), then run the launcher again.' }
   Write-Ok 'wrangler.toml restored'
 }
 
@@ -1741,10 +1776,11 @@ function Invoke-FixForm {
     Set-State 'accountId' $acctFix
     $env:CLOUDFLARE_API_TOKEN = $script:CfToken; $env:CLOUDFLARE_ACCOUNT_ID = $acctFix
     try {
-      $rf = Invoke-Native 'node' @('scripts/cloudflare-bootstrap.mjs','--write-wrangler')
+      $rf = Invoke-Native 'node' @('scripts/cloudflare-bootstrap.mjs','--restore-only','--write-wrangler')
       Must 'Restoring wrangler.toml from Cloudflare' $rf 'Read the error above. Usually a missing token permission (runbook step C3).'
     } finally { Remove-Item Env:CLOUDFLARE_API_TOKEN -ErrorAction SilentlyContinue; Remove-Item Env:CLOUDFLARE_ACCOUNT_ID -ErrorAction SilentlyContinue }
-    if ((Get-Content -LiteralPath $toml -Raw) -match 'REPLACE_WITH_KV_NAMESPACE_ID') { Stop-GoLive 'wrangler.toml still has the KV placeholder after restoring.' 'Run GO-LIVE.bat -Only cloudflare, then run FIX-FORM.bat again.' }
+    if ((Get-Content -LiteralPath $toml -Raw) -match 'REPLACE_WITH_KV_NAMESPACE_ID') { [void](Restore-KvViaWrangler $toml) }
+    if ((Get-Content -LiteralPath $toml -Raw) -match 'REPLACE_WITH_KV_NAMESPACE_ID') { Stop-GoLive 'wrangler.toml still has the KV placeholder after restoring.' 'Check that the Wrangler sign-in finished (click Allow within two minutes), or add Account > Workers KV Storage > Edit to the Cloudflare token (Edit it, do not Roll), then run the launcher again.' }
     Write-Ok 'wrangler.toml restored'
   }
   $script:ResendSkipped = $false

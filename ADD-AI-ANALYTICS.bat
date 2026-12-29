@@ -38,10 +38,11 @@ exit /b %RC%
 #!/usr/bin/env node
 // Sets up Cloudflare for tophcomm.systems through the Cloudflare API. Safe to run again: it only creates what is missing.
 //
-//   CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... node scripts/cloudflare-bootstrap.mjs [--plan] [--write-wrangler]
+//   CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... node scripts/cloudflare-bootstrap.mjs [--plan] [--write-wrangler] [--restore-only]
 //
 //   --plan             print what would change, change nothing
 //   --write-wrangler   write the KV id, Access team domain and AUD into workers/contact-form/wrangler.toml
+//   --restore-only     only read or create the KV namespace and the Access app (no zone, DNS, email or Turnstile changes); used to rebuild wrangler.toml
 //
 // The API token needs: Zone Read, Zone Settings Edit, DNS Edit, DNSSEC Edit, Email Routing Rules Edit,
 // Account: Workers KV Storage Edit, Turnstile Edit, Access Apps and Policies Edit, Email Routing Addresses Edit.
@@ -60,7 +61,7 @@ export const ALIASES = ["hello", "sales", "support", "security", "privacy", "fri
 const PAGES_A = ["185.199.108.153", "185.199.109.153", "185.199.110.153", "185.199.111.153"];
 const PAGES_AAAA = ["2606:50c0:8000::153", "2606:50c0:8001::153", "2606:50c0:8002::153", "2606:50c0:8003::153"];
 
-export async function bootstrap({ fetchImpl = fetch, token, accountId, plan = false, log = console.log } = {}) {
+export async function bootstrap({ fetchImpl = fetch, token, accountId, plan = false, restoreOnly = false, log = console.log } = {}) {
   if (!token || !accountId) throw new Error("Set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID.");
   const out = { kvId: "", turnstileSiteKey: "", accessAud: "", accessTeamDomain: "", dnssecDs: "", needsVerification: [] };
 
@@ -79,6 +80,42 @@ export async function bootstrap({ fetchImpl = fetch, token, accountId, plan = fa
     step(what);
     return plan ? null : api(method, path, body);
   };
+
+  // ---- KV. In restore mode the token may lack Account > Workers KV Storage; the launcher then reads the id through Wrangler instead.
+  async function doKv() {
+    try {
+      const kv = await api("GET", `/accounts/${accountId}/storage/kv/namespaces?per_page=100`);
+      let ns = kv.find((n) => n.title === "FORMS_KV");
+      if (!ns) ns = await write("POST", `/accounts/${accountId}/storage/kv/namespaces`, { title: "FORMS_KV" }, "KV namespace FORMS_KV");
+      out.kvId = ns?.id ?? "";
+    } catch (e) {
+      if (!restoreOnly) throw e;
+      out.kvId = "";
+      log(`! KV namespace not read: ${String(e.message).split(" failed: ")[1] ?? e.message}`);
+      out.needsVerification.push("The token cannot use KV namespaces, so the launcher reads the id through your Wrangler sign-in instead. To let this script do it, add Account > Workers KV Storage > Edit to the token (Edit the token, do not Roll it).");
+    }
+  }
+
+  // ---- Access (protects the console API)
+  async function doAccess() {
+    const org = await api("GET", `/accounts/${accountId}/access/organizations`).catch(() => null);
+    out.accessTeamDomain = org?.auth_domain ?? "";
+    if (!out.accessTeamDomain) out.needsVerification.push("Zero Trust is not set up on this account. Open one.dash.cloudflare.com, choose a team name (free plan), then run this script again.");
+    else {
+      const apps = await api("GET", `/accounts/${accountId}/access/apps?per_page=100`);
+      let app = apps.find((a) => a.name === "Tophcomm console API");
+      if (!app) {
+        app = await write("POST", `/accounts/${accountId}/access/apps`, {
+          name: "Tophcomm console API", type: "self_hosted", domain: `forms.${DOMAIN}/api/admin`, session_duration: "12h",
+          options_preflight_bypass: true, http_only_cookie_attribute: true, same_site_cookie_attribute: "lax",
+          policies: [{ name: "Administrators", decision: "allow", include: ADMINS.map((email) => ({ email: { email } })) }],
+        }, "Access application 'Tophcomm console API' (admins only)");
+      }
+      out.accessAud = app?.aud ?? "";
+    }
+  }
+
+  if (restoreOnly) { await doKv(); await doAccess(); return out; }
 
   // ---- zone
   const zones = await api("GET", `/zones?name=${DOMAIN}&account.id=${accountId}`);
@@ -141,11 +178,7 @@ export async function bootstrap({ fetchImpl = fetch, token, accountId, plan = fa
     }, `email alias ${addr} -> ${FORWARD_TO}`);
   }
 
-  // ---- KV
-  const kv = await api("GET", `/accounts/${accountId}/storage/kv/namespaces?per_page=100`);
-  let ns = kv.find((n) => n.title === "FORMS_KV");
-  if (!ns) ns = await write("POST", `/accounts/${accountId}/storage/kv/namespaces`, { title: "FORMS_KV" }, "KV namespace FORMS_KV");
-  out.kvId = ns?.id ?? "";
+  await doKv();
 
   // ---- Turnstile
   const widgets = await api("GET", `/accounts/${accountId}/challenges/widgets?per_page=50`).catch(() => []);
@@ -154,22 +187,7 @@ export async function bootstrap({ fetchImpl = fetch, token, accountId, plan = fa
   out.turnstileSiteKey = widget?.sitekey ?? "";
   if (widget?.secret) out.needsVerification.push("Cloudflare returned the Turnstile secret just now. It is not printed here. Re-create it in the dashboard (Turnstile > Tophcomm forms > Rotate secret) and run: npx wrangler secret put TURNSTILE_SECRET");
 
-  // ---- Access (protects the console API)
-  const org = await api("GET", `/accounts/${accountId}/access/organizations`).catch(() => null);
-  out.accessTeamDomain = org?.auth_domain ?? "";
-  if (!out.accessTeamDomain) out.needsVerification.push("Zero Trust is not set up on this account. Open one.dash.cloudflare.com, choose a team name (free plan), then run this script again.");
-  else {
-    const apps = await api("GET", `/accounts/${accountId}/access/apps?per_page=100`);
-    let app = apps.find((a) => a.name === "Tophcomm console API");
-    if (!app) {
-      app = await write("POST", `/accounts/${accountId}/access/apps`, {
-        name: "Tophcomm console API", type: "self_hosted", domain: `forms.${DOMAIN}/api/admin`, session_duration: "12h",
-        options_preflight_bypass: true, http_only_cookie_attribute: true, same_site_cookie_attribute: "lax",
-        policies: [{ name: "Administrators", decision: "allow", include: ADMINS.map((email) => ({ email: { email } })) }],
-      }, "Access application 'Tophcomm console API' (admins only)");
-    }
-    out.accessAud = app?.aud ?? "";
-  }
+  await doAccess();
   return out;
 }
 
@@ -184,10 +202,11 @@ function patchWrangler(file, out) {
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const plan = process.argv.includes("--plan");
   try {
-    const out = await bootstrap({ token: process.env.CLOUDFLARE_API_TOKEN, accountId: process.env.CLOUDFLARE_ACCOUNT_ID, plan });
+    const restoreOnly = process.argv.includes("--restore-only");
+    const out = await bootstrap({ token: process.env.CLOUDFLARE_API_TOKEN, accountId: process.env.CLOUDFLARE_ACCOUNT_ID, plan, restoreOnly });
     console.log("\n--- Values (all public) ---");
-    console.log(`KV namespace id        : ${out.kvId || "(not created)"}`);
-    console.log(`Turnstile SITE key     : ${out.turnstileSiteKey || "(not created)"}   -> Actions variable VITE_TURNSTILE_SITE_KEY, or Console > Integrations`);
+    console.log(`KV namespace id        : ${out.kvId || (restoreOnly ? "(read through Wrangler next)" : "(not created)")}`);
+    if (!restoreOnly) console.log(`Turnstile SITE key     : ${out.turnstileSiteKey || "(not created)"}   -> Actions variable VITE_TURNSTILE_SITE_KEY, or Console > Integrations`);
     console.log(`Access team domain     : ${out.accessTeamDomain || "(none)"}`);
     console.log(`Access AUD tag         : ${out.accessAud || "(none)"}`);
     if (out.dnssecDs) console.log(`DNSSEC DS record       : ${out.dnssecDs}   -> add at Namecheap (Domain > Advanced DNS > DNSSEC)`);
@@ -1666,6 +1685,40 @@ function Update-WorkerMailConfig([string]$toml) {
   } else { Write-Ok 'wrangler.toml already has the Cloudflare mail settings' }
 }
 
+function Restore-KvViaWrangler([string]$toml) {
+  # Fallback when the Cloudflare API token cannot use KV: your Wrangler sign-in can. Finds the FORMS_KV id (creates the namespace only if
+  # it does not exist) and writes it over the placeholder in wrangler.toml. Never prints a token. Returns $true when the id was written.
+  $wdir = Split-Path -Parent $toml
+  $acctKv = [string](Get-State 'accountId' (Cfg 'cloudflareAccountId' ''))
+  $kvId = ''
+  Write-Info 'Reading the KV namespace through your Wrangler sign-in instead.'
+  try {
+    if ($acctKv -match $RxAcct) { $env:CLOUDFLARE_ACCOUNT_ID = $acctKv }
+    foreach ($attempt in 1..2) {
+      Push-Location $wdir
+      try { $rk = Invoke-Native 'npx' @('wrangler','kv','namespace','list') -Quiet } finally { Pop-Location }
+      if ($rk.Code -eq 0) {
+        foreach ($mk in [regex]::Matches([string]$rk.Out, '\{[^{}]*\}')) {
+          $blk = $mk.Value
+          if ($blk -match '"title"\s*:\s*"FORMS_KV"' -and $blk -match '"id"\s*:\s*"([0-9a-fA-F]{32})"') { $kvId = $Matches[1]; break }
+        }
+      }
+      if ($kvId) { break }
+      if ($attempt -eq 1) {
+        Write-Info 'No FORMS_KV namespace was found. Creating it through Wrangler.'
+        Push-Location $wdir
+        try { [void](Invoke-Native 'npx' @('wrangler','kv','namespace','create','FORMS_KV') -Quiet) } finally { Pop-Location }
+      }
+    }
+  } finally { Remove-Item Env:CLOUDFLARE_ACCOUNT_ID -ErrorAction SilentlyContinue }
+  if (-not $kvId) { return $false }
+  $tt = [IO.File]::ReadAllText($toml)
+  $tt = $tt.Replace('REPLACE_WITH_KV_NAMESPACE_ID', $kvId)
+  [IO.File]::WriteAllText($toml, $tt, (New-Object Text.UTF8Encoding($false)))
+  Write-Ok 'KV namespace id restored through your Wrangler sign-in'
+  return $true
+}
+
 function Restore-WorkerToml([string]$toml) {
   # wrangler.toml loses its Cloudflare values when a newer package is unzipped over the folder. Put them back from the account.
   if ((Get-Content -LiteralPath $toml -Raw) -notmatch 'REPLACE_WITH_KV_NAMESPACE_ID') { return }
@@ -1678,10 +1731,11 @@ function Restore-WorkerToml([string]$toml) {
   Set-State 'accountId' $acctFix
   $env:CLOUDFLARE_API_TOKEN = $script:CfToken; $env:CLOUDFLARE_ACCOUNT_ID = $acctFix
   try {
-    $rf = Invoke-Native 'node' @('scripts/cloudflare-bootstrap.mjs','--write-wrangler')
+    $rf = Invoke-Native 'node' @('scripts/cloudflare-bootstrap.mjs','--restore-only','--write-wrangler')
     Must 'Restoring wrangler.toml from Cloudflare' $rf 'Read the error above. Usually a missing token permission (runbook step C3).'
   } finally { Remove-Item Env:CLOUDFLARE_API_TOKEN -ErrorAction SilentlyContinue; Remove-Item Env:CLOUDFLARE_ACCOUNT_ID -ErrorAction SilentlyContinue }
-  if ((Get-Content -LiteralPath $toml -Raw) -match 'REPLACE_WITH_KV_NAMESPACE_ID') { Stop-GoLive 'wrangler.toml still has the KV placeholder after restoring.' 'Run GO-LIVE.bat -Only cloudflare, then run FIX-FORM.bat again.' }
+  if ((Get-Content -LiteralPath $toml -Raw) -match 'REPLACE_WITH_KV_NAMESPACE_ID') { [void](Restore-KvViaWrangler $toml) }
+  if ((Get-Content -LiteralPath $toml -Raw) -match 'REPLACE_WITH_KV_NAMESPACE_ID') { Stop-GoLive 'wrangler.toml still has the KV placeholder after restoring.' 'Check that the Wrangler sign-in finished (click Allow within two minutes), or add Account > Workers KV Storage > Edit to the Cloudflare token (Edit it, do not Roll), then run the launcher again.' }
   Write-Ok 'wrangler.toml restored'
 }
 
@@ -1946,10 +2000,11 @@ function Invoke-FixForm {
     Set-State 'accountId' $acctFix
     $env:CLOUDFLARE_API_TOKEN = $script:CfToken; $env:CLOUDFLARE_ACCOUNT_ID = $acctFix
     try {
-      $rf = Invoke-Native 'node' @('scripts/cloudflare-bootstrap.mjs','--write-wrangler')
+      $rf = Invoke-Native 'node' @('scripts/cloudflare-bootstrap.mjs','--restore-only','--write-wrangler')
       Must 'Restoring wrangler.toml from Cloudflare' $rf 'Read the error above. Usually a missing token permission (runbook step C3).'
     } finally { Remove-Item Env:CLOUDFLARE_API_TOKEN -ErrorAction SilentlyContinue; Remove-Item Env:CLOUDFLARE_ACCOUNT_ID -ErrorAction SilentlyContinue }
-    if ((Get-Content -LiteralPath $toml -Raw) -match 'REPLACE_WITH_KV_NAMESPACE_ID') { Stop-GoLive 'wrangler.toml still has the KV placeholder after restoring.' 'Run GO-LIVE.bat -Only cloudflare, then run FIX-FORM.bat again.' }
+    if ((Get-Content -LiteralPath $toml -Raw) -match 'REPLACE_WITH_KV_NAMESPACE_ID') { [void](Restore-KvViaWrangler $toml) }
+    if ((Get-Content -LiteralPath $toml -Raw) -match 'REPLACE_WITH_KV_NAMESPACE_ID') { Stop-GoLive 'wrangler.toml still has the KV placeholder after restoring.' 'Check that the Wrangler sign-in finished (click Allow within two minutes), or add Account > Workers KV Storage > Edit to the Cloudflare token (Edit it, do not Roll), then run the launcher again.' }
     Write-Ok 'wrangler.toml restored'
   }
   $script:ResendSkipped = $false
