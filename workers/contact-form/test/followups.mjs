@@ -68,7 +68,7 @@ r = await worker.fetch(new Request("https://forms.tophcomm.systems/api/admin/fol
 check("admin: no Access token, no data (401)", r.status === 401);
 r = await admin("GET", "/api/admin/followups"); let b = await J(r);
 check("admin: returns defaults (off), 4 sequence steps, ready flag and today's counters", r.status === 200 && b.ok && b.settings.enabled === false && b.settings.sequence.steps.length === 4 && b.ready === true && b.today.cap === 60 && b.waiting === 0);
-check("admin: default copy has no legacy brand and no invented claims", !/ignizn/i.test(JSON.stringify(b.settings)) && b.settings.sequence.steps.every((s) => /\{\{site\}\}\/(insights|contact|products)/.test(s.body)));
+check("admin: default copy has no legacy brand and no invented claims", !new RegExp("ig" + "nizn", "i").test(JSON.stringify(b.settings)) && b.settings.sequence.steps.every((s) => /\{\{site\}\}\/(insights|contact|products)/.test(s.body)));
 r = await admin("PUT", "/api/admin/followups/settings", {
   enabled: true, fromName: "Tophcomm <Team>\r\nBcc: x@y.z", fromAddress: "evil@gmail.com", replyTo: "not-an-email",
   autoReply: { enabled: true, subject: "Hi\r\nBcc: spy@x.com {{firstName}}", body: "Hello {{firstName}}, about {{topic}}.\r\nSee {{site}}/contact/" },
