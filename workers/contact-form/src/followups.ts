@@ -34,12 +34,25 @@ export interface FollowEnv extends GuardEnv, MailEnv {
 
 export interface Step { day: number; subject: string; body: string }
 export interface Template { enabled: boolean; subject: string; body: string }
+export type RuleKind = "away" | "hours" | "topic";
+/**
+ * A reply rule picks WHICH wording the instant reply uses. The first enabled rule that matches wins; otherwise the standard
+ * instant reply is used. All times are Philippine time (UTC+8, no daylight saving).
+ *  away   : from/to are local date-times "YYYY-MM-DDTHH:mm" (holiday, travel, a busy week). Placeholder {{backOn}}.
+ *  hours  : used OUTSIDE the working days and hours given by days/open/close. Placeholder {{nextOpen}}.
+ *  topic  : used when the form's topic (or "quote") contains one of the comma-separated words in match.
+ */
+export interface Rule {
+  id: string; label: string; enabled: boolean; kind: RuleKind; applies: "both" | "contact" | "quote";
+  from: string; to: string; days: number[]; open: string; close: string; match: string; subject: string; body: string;
+}
 export interface FollowSettings {
   enabled: boolean;
   fromName: string;
   fromAddress: string;
   replyTo: string;
   autoReply: Template;
+  rules: Rule[];
   bookingConfirm: Template;
   sequence: { enabled: boolean; steps: Step[] };
 }
@@ -53,6 +66,8 @@ const PRE_AR = "sq:ar:";
 const PRE_DAY = "sq:day:";
 const DAY_MS = 86_400_000;
 const MAX_STEPS = 6;
+const MAX_RULES = 10;
+const MANILA_MS = 8 * 3_600_000;
 const SIGNATURE = "Fritz F. Suarez, CLSSMBB®, CPM®, CLMP®, CLSCM®, CISSP®, PMP®\nTophcomm Systems | FS Softwares";
 
 export const DEFAULTS: FollowSettings = {
@@ -68,6 +83,7 @@ export const DEFAULTS: FollowSettings = {
       "If it is time-sensitive, reply to this email with the details or choose a call time at {{site}}/contact/.\n\n" +
       SIGNATURE,
   },
+  rules: [],
   bookingConfirm: {
     enabled: true,
     subject: "Your call with Tophcomm Systems: {{when}}",
@@ -159,6 +175,82 @@ function sanitizeTemplate(raw: unknown, d: Template): Template {
   return { enabled: bool(r.enabled, d.enabled), subject: subject || d.subject, body: body || d.body };
 }
 
+// ---------- reply rules (Philippine time) ----------
+const LOCAL_DT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const minsOf = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+export function localToMs(v: string): number | null {
+  if (!LOCAL_DT.test(v)) return null;
+  const [d, t] = v.split("T");
+  const [y, mo, da] = d.split("-").map(Number);
+  const [h, mi] = t.split(":").map(Number);
+  const ms = Date.UTC(y, mo - 1, da, h, mi) - MANILA_MS;
+  return Number.isFinite(ms) ? ms : null;
+}
+export function manilaStamp(ms: number): string {
+  const d = new Date(ms + MANILA_MS);
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${DOW[d.getUTCDay()]} ${d.getUTCDate()} ${MON[d.getUTCMonth()]} ${d.getUTCFullYear()}, ${p(d.getUTCHours())}:${p(d.getUTCMinutes())} Philippine time`;
+}
+function sanitizeRule(raw: unknown, i: number): Rule | null {
+  const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const kind: RuleKind = o.kind === "hours" || o.kind === "topic" ? o.kind : "away";
+  const subject = oneLine(String(o.subject ?? ""), 150);
+  const body = bodyText(o.body, 4000);
+  if (!subject || !body) return null; // empty rows never use up one of the slots
+  const days = Array.isArray(o.days) ? [...new Set((o.days as unknown[]).slice(0, 14).map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n <= 6))].sort() : [1, 2, 3, 4, 5];
+  let open = String(o.open ?? ""), close = String(o.close ?? "");
+  if (!HHMM.test(open) || !HHMM.test(close) || minsOf(open) >= minsOf(close)) { open = "09:00"; close = "17:00"; }
+  const from = LOCAL_DT.test(String(o.from ?? "")) ? String(o.from) : "";
+  const to = LOCAL_DT.test(String(o.to ?? "")) ? String(o.to) : "";
+  const id = String(o.id ?? "").toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 24) || `r${i + 1}`;
+  const names: Record<RuleKind, string> = { away: "Away notice", hours: "After-hours reply", topic: "Topic reply" };
+  return {
+    id, label: oneLine(String(o.label ?? ""), 60) || names[kind], enabled: bool(o.enabled, true), kind,
+    applies: o.applies === "contact" || o.applies === "quote" ? o.applies : "both",
+    from, to, days, open, close, match: oneLine(String(o.match ?? ""), 200), subject, body,
+  };
+}
+export function ruleMatches(r: Rule, kind: "contact" | "quote", topic: string, ms: number): boolean {
+  if (!r.enabled) return false;
+  if (r.applies !== "both" && r.applies !== kind) return false;
+  if (r.kind === "away") {
+    const a = localToMs(r.from), b = localToMs(r.to);
+    return a !== null && b !== null && a <= ms && ms < b;
+  }
+  if (r.kind === "hours") {
+    const d = new Date(ms + MANILA_MS);
+    const t = d.getUTCHours() * 60 + d.getUTCMinutes();
+    const inside = r.days.includes(d.getUTCDay()) && t >= minsOf(r.open) && t < minsOf(r.close);
+    return !inside;
+  }
+  const words = r.match.toLowerCase().split(",").map((w) => w.trim()).filter(Boolean);
+  const hay = `${kind === "quote" ? "quote " : ""}${topic}`.toLowerCase();
+  return words.length > 0 && words.some((w) => hay.includes(w));
+}
+export function nextOpenMs(r: Rule, ms: number): number | null {
+  const base = ms + MANILA_MS;
+  const midnight = Math.floor(base / DAY_MS) * DAY_MS;
+  for (let k = 0; k < 8; k++) {
+    const cand = midnight + k * DAY_MS + minsOf(r.open) * 60_000;
+    if (r.days.includes(new Date(cand).getUTCDay()) && cand - MANILA_MS > ms) return cand - MANILA_MS;
+  }
+  return null;
+}
+function ruleVars(r: Rule, ms: number): Pick<Vars, "backOn" | "nextOpen"> {
+  const to = r.kind === "away" ? localToMs(r.to) : null;
+  const next = r.kind === "hours" ? nextOpenMs(r, ms) : null;
+  return { backOn: to ? manilaStamp(to) : "", nextOpen: next ? manilaStamp(next) : "" };
+}
+/** The wording an enquiry gets right now: the first enabled rule that matches, else the standard instant reply. */
+export function pickReply(s: FollowSettings, kind: "contact" | "quote", topic: string, ms: number): { tpl: Template; rule: Rule | null; extra: Pick<Vars, "backOn" | "nextOpen"> } {
+  const rule = s.rules.find((r) => ruleMatches(r, kind, topic, ms)) ?? null;
+  if (!rule) return { tpl: s.autoReply, rule: null, extra: {} };
+  return { tpl: { enabled: true, subject: rule.subject, body: rule.body }, rule, extra: ruleVars(rule, ms) };
+}
+
 export function sanitizeSettings(raw: unknown, domain = DOMAIN): FollowSettings {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const esc = domain.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -185,6 +277,7 @@ export function sanitizeSettings(raw: unknown, domain = DOMAIN): FollowSettings 
     fromAddress: fromOk.test(from) ? from : `hello@${domain}`,
     replyTo: EMAIL_RE.test(rt) ? rt : `hello@${domain}`,
     autoReply: sanitizeTemplate(r.autoReply, DEFAULTS.autoReply),
+    rules: Array.isArray(r.rules) ? (r.rules as unknown[]).slice(0, 40).map(sanitizeRule).filter((x): x is Rule => !!x).slice(0, MAX_RULES) : [],
     bookingConfirm: sanitizeTemplate(r.bookingConfirm, DEFAULTS.bookingConfirm),
     sequence: { enabled: bool(seq.enabled, DEFAULTS.sequence.enabled), steps },
   };
@@ -195,13 +288,13 @@ export async function getSettings(env: FollowEnv): Promise<FollowSettings> {
 }
 
 // ---------- rendering ----------
-export interface Vars { firstName: string; topic?: string; when?: string; minutes?: string }
+export interface Vars { firstName: string; topic?: string; when?: string; minutes?: string; backOn?: string; nextOpen?: string }
 export function firstNameOf(name: string): string {
   const w = String(name ?? "").trim().split(/\s+/)[0] ?? "";
   return w.replace(/[^\p{L}\p{M}'.-]/gu, "").slice(0, 30) || "there";
 }
 export function render(tpl: string, vars: Vars): string {
-  const map: Record<string, string> = { firstName: vars.firstName, topic: vars.topic ?? "your enquiry", when: vars.when ?? "", minutes: vars.minutes ?? "", site: SITE };
+  const map: Record<string, string> = { firstName: vars.firstName, topic: vars.topic ?? "your enquiry", when: vars.when ?? "", minutes: vars.minutes ?? "", backOn: vars.backOn ?? "", nextOpen: vars.nextOpen ?? "", site: SITE };
   return tpl.replace(/\{\{\s*([a-zA-Z]+)\s*\}\}/g, (_m, k: string) => map[k] ?? "");
 }
 
@@ -284,9 +377,10 @@ export async function afterSubmit(env: FollowEnv, a: { kind: "contact" | "quote"
   const day = await loadDay(env);
   if (day.n >= dailyCap(env)) return;
   await env.FORMS_KV.put(PRE_AR + h, "1", { expirationTtl: 86_400 });
-  const vars: Vars = { firstName: first, topic: a.kind === "quote" ? "your quote request" : a.topic || "your enquiry" };
-  const code = await sendVisitor(env, s, { to: a.email, subject: render(s.autoReply.subject, vars), text: render(s.autoReply.body, vars), replyTo: s.replyTo });
-  note(day, "auto-reply", a.email, code);
+  const pick = pickReply(s, a.kind, a.topic ?? "", Date.now());
+  const vars: Vars = { firstName: first, topic: a.kind === "quote" ? "your quote request" : a.topic || "your enquiry", ...pick.extra };
+  const code = await sendVisitor(env, s, { to: a.email, subject: render(pick.tpl.subject, vars), text: render(pick.tpl.body, vars), replyTo: s.replyTo });
+  note(day, pick.rule ? `auto-reply: ${pick.rule.label}`.slice(0, 50) : "auto-reply", a.email, code);
   await saveDay(env, day);
 }
 
@@ -408,6 +502,11 @@ async function jsonBody(request: Request): Promise<Record<string, unknown> | nul
   try { const v = JSON.parse(raw); return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null; } catch { return null; }
 }
 
+function nowInfo(s: FollowSettings) {
+  const ms = Date.now();
+  return { manila: manilaStamp(ms), rule: pickReply(s, "contact", "", ms).rule?.label ?? null };
+}
+
 export async function handleFollowAdmin(request: Request, url: URL, env: FollowEnv, me: string, cors: Record<string, string>): Promise<Response | null> {
   if (!url.pathname.startsWith("/api/admin/followups")) return null;
 
@@ -418,7 +517,7 @@ export async function handleFollowAdmin(request: Request, url: URL, env: FollowE
       return v ? { id: k.name.slice(PRE_USER.length), email: v.e, name: v.n, step: v.step, due: new Date(v.due).toISOString(), fails: v.fails } : null;
     }))).filter((x): x is NonNullable<typeof x> => !!x);
     const day = await loadDay(env);
-    return reply({ ok: true, settings: await getSettings(env), ready: followReady(env), defaults: DEFAULTS, today: { sent: day.n, cap: dailyCap(env), log: day.log.slice(-15).reverse() }, waiting: people.length, people }, 200, cors);
+    return reply({ ok: true, settings: await getSettings(env), ready: followReady(env), defaults: DEFAULTS, today: { sent: day.n, cap: dailyCap(env), log: day.log.slice(-15).reverse() }, now: nowInfo(await getSettings(env)), waiting: people.length, people }, 200, cors);
   }
 
   if (request.method === "PUT" && url.pathname === "/api/admin/followups/settings") {
@@ -449,6 +548,13 @@ export async function handleFollowAdmin(request: Request, url: URL, env: FollowE
       subject = render(st.subject, vars);
       text = `${render(st.body, vars)}\n\n--\nYou are getting this because you asked for follow-up emails at tophcomm.systems.\nUnsubscribe: ${link}\nTophcomm Systems Inc.`;
       extra.headers = { "List-Unsubscribe": `<${link}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" };
+    } else if (which === "rule") {
+      const rl = s.rules[int(b.index, 0, MAX_RULES - 1, 0)];
+      if (!rl) return reply({ ok: false, error: "no_such_rule" }, 200, cors);
+      const now = Date.now();
+      const rv = ruleVars(rl, now);
+      subject = render(rl.subject, { ...vars, backOn: rv.backOn || manilaStamp(now + 2 * DAY_MS), nextOpen: rv.nextOpen || manilaStamp(now + DAY_MS) });
+      text = render(rl.body, { ...vars, backOn: rv.backOn || manilaStamp(now + 2 * DAY_MS), nextOpen: rv.nextOpen || manilaStamp(now + DAY_MS) });
     } else {
       subject = render(s.autoReply.subject, vars); text = render(s.autoReply.body, vars);
     }

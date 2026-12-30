@@ -7,7 +7,7 @@
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "typecheck": "tsc --noEmit",
-    "test": "esbuild src/index.ts --bundle --format=esm --target=es2022 --alias:cloudflare:email=./test/email-stub.mjs --outfile=.test-build/worker.mjs --log-level=warning && node test/behaviour.mjs && node test/admin.mjs && node test/reviews.mjs && node test/mail.mjs && node test/insights.mjs && node test/booking.mjs && node test/followups.mjs && node test/growth.mjs"
+    "test": "esbuild src/index.ts --bundle --format=esm --target=es2022 --alias:cloudflare:email=./test/email-stub.mjs --outfile=.test-build/worker.mjs --log-level=warning && node test/behaviour.mjs && node test/admin.mjs && node test/reviews.mjs && node test/mail.mjs && node test/insights.mjs && node test/booking.mjs && node test/followups.mjs && node test/replyrules.mjs && node test/growth.mjs"
   },
   "dependencies": {
     "zod": "4.6.7"

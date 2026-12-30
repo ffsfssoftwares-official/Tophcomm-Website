@@ -12,6 +12,25 @@ Prepared by Fritz F. Suarez, CLSSMBB, CPM, CLMP, CLSCM, CISSP, PMP | FS Software
 
 Every follow-up email carries an unsubscribe link and the one-click unsubscribe header. A person who unsubscribes is never emailed again by the sequence. Ticking the box again later is their choice and clears that.
 
+## Reply rules: set the auto-reply for any time
+
+Console > Follow-ups > **Reply rules** lets you choose different wording for the instant reply and change it whenever you like. There is no publish step: Save and the next enquiry uses it.
+
+| Rule | Use it for | You set |
+|---|---|---|
+| Away notice | A holiday, travel or a busy week | The date and time you are away from and back at |
+| After-hours reply | Nights, weekends and days off | The working days, opening time and closing time. The rule is used outside them |
+| Topic reply | One kind of enquiry, for example security | Words to look for in the form's topic, separated by commas |
+
+- **Which rule wins:** the first one in the list that matches. If none matches, the standard instant reply is used. Use Move up and Move down to change the order.
+- **Placeholders:** `{{backOn}}` is the return time of an away notice, and `{{nextOpen}}` the next opening time for an after-hours reply. Both show Philippine time.
+- **Time zone:** everything is Philippine time (UTC+8, no daylight saving), whatever time zone the browser is in.
+- **Right now:** the panel shows which wording a new enquiry would get at this moment, from your last saved settings.
+- **Test:** save first, then press Send me a test on any rule. It goes only to your own address, with sample times filled in.
+- **Ended notices:** an away notice whose return time has passed is no longer used. The panel tells you, and you can change the dates to reuse it or remove it.
+- **Topics on the form:** General enquiry, Services, Products & demo, Partnerships, Support, Security report. For the quote wizard the word "quote" matches.
+- **Limits:** up to 10 rules. Rules only choose the wording: the main switch and the Instant reply switch still decide whether anything is sent. A visitor still gets at most one automatic reply per address per day.
+
 ## Turn it on (about 12 minutes)
 
 1. Unzip the newest package over `C:\tophcomm-systems`.

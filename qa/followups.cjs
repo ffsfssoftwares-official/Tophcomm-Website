@@ -11,6 +11,7 @@ const SLOTS = [slotAt(2, 1), slotAt(2, 2), slotAt(3, 1)];
 const SET = {
   enabled: false, fromName: "Tophcomm Systems", fromAddress: "hello@tophcomm.systems", replyTo: "hello@tophcomm.systems",
   autoReply: { enabled: true, subject: "We received your message, {{firstName}}", body: "Hi {{firstName}},\n\nThanks for writing." },
+  rules: [],
   bookingConfirm: { enabled: true, subject: "Your call: {{when}}", body: "Hi {{firstName}},\n\nBooked." },
   sequence: { enabled: true, steps: [{ day: 2, subject: "Step one", body: "First {{firstName}}" }, { day: 5, subject: "Step two", body: "Second {{firstName}}" }] },
 };
@@ -37,7 +38,7 @@ function fake(ctx, o = {}) {
     if (path.startsWith("/api/admin")) {
       if (path === "/api/admin/state") return json(200, { ok: true, me: "ffs.fssoftwares@gmail.com", draft: {}, published: {}, history: [], media: [], activity: [] });
       if (path === "/api/admin/reviews") return json(200, { ok: true, settings: { pageEnabled: true, tabEnabled: true, links: [] }, items: [], invites: [], stats: { count: 0, average: 0, distribution: [0, 0, 0, 0, 0], pending: 0 } });
-      if (path === "/api/admin/followups" && m === "GET") return json(200, { ok: true, settings: st.settings, defaults: SET, ready: st.ready, today: { sent: 2, cap: 60, log: [{ at: new Date().toISOString(), kind: "auto-reply", to: "a***@example.com", code: "ok" }, { at: new Date().toISOString(), kind: "step 1", to: "b***@example.com", code: "v_403" }] }, waiting: st.people.length, people: st.people });
+      if (path === "/api/admin/followups" && m === "GET") return json(200, { ok: true, now: { manila: "Thu 31 Dec 2026, 09:00 Philippine time", rule: st.nowRule ?? null }, settings: st.settings, defaults: SET, ready: st.ready, today: { sent: 2, cap: 60, log: [{ at: new Date().toISOString(), kind: "auto-reply", to: "a***@example.com", code: "ok" }, { at: new Date().toISOString(), kind: "step 1", to: "b***@example.com", code: "v_403" }] }, waiting: st.people.length, people: st.people });
       if (path === "/api/admin/followups/settings") { st.fuSaved = JSON.parse(req.postData()); st.settings = st.fuSaved; return json(200, { ok: true, settings: st.fuSaved }); }
       if (path === "/api/admin/followups/test") { st.fuTests.push(JSON.parse(req.postData())); return json(200, st.testReply); }
       if (path === "/api/admin/followups/remove") { st.fuRemoved.push(JSON.parse(req.postData()).id); st.people = []; return json(200, { ok: true }); }
@@ -155,6 +156,62 @@ const wait = (p, ms = 600) => p.waitForTimeout(ms);
     const v = await axeRun(p);
     check("follow-ups: no accessibility violations (dark)", v.length === 0, v.join(","));
     check("follow-ups: no page errors", errs.length === 0, errs.join("; "));
+    await ctx.close();
+  }
+  // ---------- C2. console: Reply rules (set the auto-reply for any time)
+  {
+    const { ctx, st } = await mk(); const p = await ctx.newPage(); const errs = []; p.on("pageerror", (e) => errs.push(e.message));
+    await p.goto(BASE + "/console", { waitUntil: "networkidle" }); await wait(p, 700);
+    await p.getByRole("button", { name: "Follow-ups" }).first().click(); await wait(p, 700);
+    check("rules: with none set, the panel says so and shows the standard reply is used right now", (await p.getByTestId("fu-norules").count()) === 1 && /your standard instant reply/.test(await p.getByTestId("fu-now").innerText()) && /Philippine time/.test(await p.getByTestId("fu-now").innerText()));
+    await p.getByTestId("fu-add-away").click();
+    check("rules: an away notice starts with a Philippine-time range, return-time wording and is on", (await p.getByTestId("fu-rule").count()) === 1 && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(await p.getByLabel("Away from (Philippine time)").inputValue()) && /^\d{4}-\d{2}-\d{2}T09:00$/.test(await p.getByLabel("Back at (Philippine time)").inputValue()) && /away notice/i.test(await p.getByTestId("fu-rule").first().innerText()));
+    await p.getByTestId("fu-add-hours").click();
+    const hours = p.getByTestId("fu-rule").nth(1);
+    check("rules: an after-hours reply starts with Monday to Friday, 09:00 to 17:00", (await hours.getByRole("checkbox", { name: /^(Mon|Tue|Wed|Thu|Fri)$/ }).evaluateAll((els) => els.every((e) => e.checked))) && !(await hours.getByRole("checkbox", { name: "Sat" }).isChecked()) && (await hours.getByLabel("Opens (Philippine time)").inputValue()) === "09:00" && (await hours.getByLabel("Closes (Philippine time)").inputValue()) === "17:00");
+    await p.getByTestId("fu-add-topic").click();
+    const topic = p.getByTestId("fu-rule").nth(2);
+    check("rules: a topic reply lists the form's real topics so words can be matched", (await topic.getByLabel("Words to look for in the topic").inputValue()) === "security" && /Security report/.test(await topic.innerText()));
+    await p.getByTestId("fu-rule").first().getByLabel("Back at (Philippine time)").fill("2020-01-02T09:00");
+    await p.getByTestId("fu-rule").first().getByLabel("Away from (Philippine time)").fill("2020-01-01T09:00");
+    check("rules: a rule whose period has passed says it is no longer used", (await p.getByTestId("fu-ended").count()) === 1);
+    await p.getByTestId("fu-rule").first().getByLabel("Back at (Philippine time)").fill("2019-12-31T09:00");
+    check("rules: a return time before the start is flagged", /return time must be after the start/i.test(await p.getByTestId("fu-rule").first().innerText()));
+    await p.getByTestId("fu-rule").first().getByLabel("Back at (Philippine time)").fill("2030-01-02T09:00");
+    await p.getByTestId("fu-rule").first().getByLabel("Away from (Philippine time)").fill("2030-01-01T09:00");
+    check("rules: the first rule cannot move up and the last cannot move down", await p.getByRole("button", { name: "Move rule 1 up" }).isDisabled() && await p.getByRole("button", { name: "Move rule 3 down" }).isDisabled());
+    await p.getByRole("button", { name: "Move rule 1 down" }).click();
+    const names = async () => (await p.getByTestId("fu-rule").evaluateAll((els) => els.map((e) => (e.querySelector("label")?.textContent || "").trim())));
+    check("rules: moving a rule down changes the order", /After-hours reply/.test((await names())[0]) && /Away notice/.test((await names())[1]), (await names()).join("|"));
+    check("rules: the Send-me-a-test buttons wait for a save", await p.getByTestId("fu-rule").first().getByRole("button", { name: "Send me a test" }).isDisabled());
+    await p.getByTestId("fu-save").click(); await wait(p, 700);
+    const sv = st.fuSaved?.rules || [];
+    check("rules: saving sends the rules in order with their schedule", sv.length === 3 && sv[0].kind === "hours" && JSON.stringify(sv[0].days) === "[1,2,3,4,5]" && sv[1].kind === "away" && sv[1].from === "2030-01-01T09:00" && sv[1].to === "2030-01-02T09:00" && sv[2].kind === "topic" && sv[2].match === "security");
+    check("rules: after saving a rule can be tested", !(await p.getByTestId("fu-rule").first().getByRole("button", { name: "Send me a test" }).isDisabled()));
+    await p.getByTestId("fu-rule").nth(1).getByRole("button", { name: "Send me a test" }).click(); await wait(p, 600);
+    check("rules: the test asks the server for that rule by number", st.fuTests.at(-1)?.which === "rule" && st.fuTests.at(-1)?.index === 1);
+    st.nowRule = "Away notice"; await p.getByRole("button", { name: "Follow-ups" }).first().click();
+    await p.getByRole("button", { name: "Move rule 2 up" }).click(); await p.getByRole("button", { name: "Move rule 1 down" }).click();
+    for (let i = 0; i < 3; i++) await p.getByRole("button", { name: "Remove rule" }).last().click();
+    check("rules: rules can be removed again", (await p.getByTestId("fu-rule").count()) === 0 && (await p.getByTestId("fu-norules").count()) === 1);
+    for (let i = 0; i < 10; i++) await p.getByTestId("fu-add-away").click();
+    check("rules: at most 10 rules, then the add buttons go away", (await p.getByTestId("fu-rule").count()) === 10 && (await p.getByTestId("fu-add-away").count()) === 0);
+    await p.getByRole("button", { name: "Restore the suggested wording" }).click();
+    check("rules: restoring the suggested wording keeps your rules", (await p.getByTestId("fu-rule").count()) === 10);
+    const v = await axeRun(p);
+    check("rules: no accessibility violations (dark)", v.length === 0, v.join(","));
+    check("rules: no page errors", errs.length === 0, errs.join("; "));
+    await ctx.close();
+  }
+  {
+    const { ctx } = await mk({}, { colorScheme: "light", viewport: { width: 360, height: 740 } }); const p = await ctx.newPage();
+    await p.addInitScript(() => { try { localStorage.setItem("tophcomm-theme", "light"); } catch (e) {} });
+    await p.goto(BASE + "/console", { waitUntil: "networkidle" }); await wait(p, 600);
+    await p.getByRole("button", { name: "Follow-ups" }).first().click(); await wait(p, 600);
+    await p.getByTestId("fu-add-away").click(); await p.getByTestId("fu-add-hours").click(); await p.getByTestId("fu-add-topic").click();
+    check("rules: no sideways scroll on a 360 px phone with three rules open", !(await p.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1)));
+    const v = await axeRun(p);
+    check("rules: no accessibility violations (light, phone)", v.length === 0, v.join(","));
     await ctx.close();
   }
   {

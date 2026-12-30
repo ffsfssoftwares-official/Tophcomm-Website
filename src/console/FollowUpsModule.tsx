@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useConsole } from "./ctx";
-import { Card, Panel, TextField, Toggle } from "./ui";
-import { loadFollowUps, removeFollowPerson, saveFollowSettings, testFollow, type FuSettings, type FuState, type FuStep, type FuTemplate } from "./followApi";
+import { Card, Panel, SelectField, TextField, Toggle } from "./ui";
+import { loadFollowUps, removeFollowPerson, saveFollowSettings, testFollow, type FuRule, type FuRuleKind, type FuSettings, type FuState, type FuStep, type FuTemplate } from "./followApi";
 
 const lead = "An instant reply when someone writes to you, a confirmation when they book a call, and an optional short series for people who tick the box. Changes apply at once, with no publish step. Nothing is sent until the email service is connected and the main switch below is on.";
 const VARS = "Placeholders you can use: {{firstName}} {{topic}} {{when}} {{minutes}} {{site}}. Plain text only. Sequence emails get an unsubscribe link added automatically.";
@@ -14,6 +14,82 @@ const REASON: Record<string, string> = {
   v_422: "Resend did not accept the sender address. Check it ends with @tophcomm.systems.",
   v_429: "Resend's daily limit is used up. Try again tomorrow.",
 };
+const SIG = "Fritz F. Suarez, CLSSMBB®, CPM®, CLMP®, CLSCM®, CISSP®, PMP®\nTophcomm Systems | FS Softwares";
+const TOPICS = "General enquiry, Services, Products & demo, Partnerships, Support, Security report";
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MAX_RULES = 10;
+const pad = (n: number) => String(n).padStart(2, "0");
+/** Philippine time (UTC+8, no daylight saving) as the "YYYY-MM-DDTHH:mm" text a date-time field uses, whatever the browser's zone. */
+const phDateTime = (ms: number) => { const d = new Date(ms + 8 * 3_600_000); return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}T${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`; };
+const RULE_VARS = "Besides the usual placeholders: {{backOn}} gives the return time of an away notice, and {{nextOpen}} the next opening time for an after-hours reply (both in Philippine time).";
+function newRule(kind: FuRuleKind, n: number): FuRule {
+  const now = Date.now();
+  const common = { id: `r${now.toString(36)}${n}`, enabled: true, applies: "both" as const, from: "", to: "", days: [1, 2, 3, 4, 5], open: "09:00", close: "17:00", match: "" };
+  if (kind === "away") return { ...common, kind, label: "Away notice", from: phDateTime(now), to: phDateTime(now + 2 * 86_400_000).slice(0, 11) + "09:00",
+    subject: "We are away until {{backOn}}", body: `Hi {{firstName}},\n\nThank you for your message about "{{topic}}". We are away at the moment and will be back on {{backOn}}. Your message is saved and a person will reply then.\n\nIf it is urgent, you can choose a call time at {{site}}/contact/.\n\n${SIG}` };
+  if (kind === "hours") return { ...common, kind, label: "After-hours reply",
+    subject: "We received your message, {{firstName}}", body: `Hi {{firstName}},\n\nThank you for contacting Tophcomm Systems. Your message about "{{topic}}" has reached us outside our working hours. We reopen on {{nextOpen}} and a person will reply then.\n\n${SIG}` };
+  return { ...common, kind: "topic", label: "Topic reply", match: "security",
+    subject: "We received your message, {{firstName}}", body: `Hi {{firstName}},\n\nThank you for your message about "{{topic}}". The right person on our team has it and will reply within one business day.\n\n${SIG}` };
+}
+const KIND_NAME: Record<FuRuleKind, string> = { away: "Away notice", hours: "After-hours reply", topic: "Topic reply" };
+
+function RuleEditor({ rule, index, count, onChange, onMove, onRemove, onTest, testing, dirty }: { rule: FuRule; index: number; count: number; onChange: (p: Partial<FuRule>) => void; onMove: (d: -1 | 1) => void; onRemove: () => void; onTest: () => void; testing: boolean; dirty: boolean }) {
+  const ended = rule.kind === "away" && rule.to && rule.to < phDateTime(Date.now());
+  const backwards = rule.kind === "away" && rule.from && rule.to && rule.to <= rule.from;
+  const toggleDay = (d: number) => onChange({ days: rule.days.includes(d) ? rule.days.filter((x) => x !== d) : [...rule.days, d].sort() });
+  return (
+    <li className="space-y-3 rounded-md border border-border p-4" data-testid="fu-rule">
+      <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+        <TextField label={`Rule ${index + 1}: ${KIND_NAME[rule.kind]}`} value={rule.label} onChange={(v) => onChange({ label: v })} max={60} hint="A name only you see." />
+        <Toggle label="Use this rule" checked={rule.enabled} onChange={(v) => onChange({ enabled: v })} />
+      </div>
+      <SelectField label="Applies to" value={rule.applies} onChange={(v) => onChange({ applies: v })} options={[{ value: "both", label: "Contact form and quote wizard" }, { value: "contact", label: "Contact form only" }, { value: "quote", label: "Quote wizard only" }]} />
+      {rule.kind === "away" && (
+        <div className="space-y-2">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <TextField label="Away from (Philippine time)" type="datetime-local" value={rule.from} onChange={(v) => onChange({ from: v })} />
+            <TextField label="Back at (Philippine time)" type="datetime-local" value={rule.to} onChange={(v) => onChange({ to: v })} />
+          </div>
+          {backwards && <p role="alert" className="text-xs text-destructive">The return time must be after the start. Until then this rule is never used.</p>}
+          {ended && <p className="text-xs text-muted-foreground" data-testid="fu-ended">This period has ended, so the rule is no longer used. Change the dates to use it again, or remove it.</p>}
+        </div>
+      )}
+      {rule.kind === "hours" && (
+        <div className="space-y-2">
+          <fieldset className="space-y-1">
+            <legend className="text-sm font-medium text-foreground">Working days</legend>
+            <div className="flex flex-wrap gap-3">
+              {DAYS.map((name, d) => (
+                <label key={d} className="flex items-center gap-1.5 text-sm text-foreground">
+                  <input type="checkbox" checked={rule.days.includes(d)} onChange={() => toggleDay(d)} />{name}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <TextField label="Opens (Philippine time)" type="time" value={rule.open} onChange={(v) => onChange({ open: v })} />
+            <TextField label="Closes (Philippine time)" type="time" value={rule.close} onChange={(v) => onChange({ close: v })} />
+          </div>
+          <p className="text-xs text-muted-foreground">This reply is used outside these days and hours. The opening time must be earlier than the closing time.</p>
+        </div>
+      )}
+      {rule.kind === "topic" && (
+        <TextField label="Words to look for in the topic" value={rule.match} onChange={(v) => onChange({ match: v })} max={200} hint={`Separate words with commas, any capitals. The form's topics are: ${TOPICS}. For the quote wizard the word "quote" matches.`} />
+      )}
+      <TextField label="Subject" value={rule.subject} onChange={(v) => onChange({ subject: v })} max={150} />
+      <TextField label="Message" value={rule.body} onChange={(v) => onChange({ body: v })} multiline max={4000} hint={`${VARS} ${RULE_VARS}`} />
+      <div className="flex flex-wrap items-center gap-3">
+        <Button type="button" variant="outline" size="sm" disabled={testing || dirty} onClick={onTest}>{testing ? "Sending…" : "Send me a test"}</Button>
+        <Button type="button" variant="ghost" size="sm" disabled={index === 0} onClick={() => onMove(-1)} aria-label={`Move rule ${index + 1} up`}>Move up</Button>
+        <Button type="button" variant="ghost" size="sm" disabled={index === count - 1} onClick={() => onMove(1)} aria-label={`Move rule ${index + 1} down`}>Move down</Button>
+        <Button type="button" variant="ghost" size="sm" onClick={onRemove}>Remove rule</Button>
+        {dirty && <span className="text-xs text-muted-foreground">Save first. The test sends the saved wording.</span>}
+      </div>
+    </li>
+  );
+}
+
 const why = (code?: string) => (code && REASON[code]) || (code ? `It failed with code ${code}.` : "It failed.");
 
 function TemplateEditor({ title, hint, value, onChange, onTest, testing, dirty }: { title: string; hint: string; value: FuTemplate; onChange: (t: FuTemplate) => void; onTest: () => void; testing: boolean; dirty: boolean }) {
@@ -51,6 +127,9 @@ export function FollowUpsModule() {
   const dirty = norm(form) !== norm(state.settings);
   const set = <K extends keyof FuSettings>(k: K, v: FuSettings[K]) => setForm({ ...form, [k]: v });
   const steps = form.sequence.steps;
+  const rules = form.rules;
+  const setRule = (i: number, p: Partial<FuRule>) => set("rules", rules.map((r, n) => (n === i ? { ...r, ...p } : r)));
+  const moveRule = (i: number, d: -1 | 1) => { const a = [...rules]; const [x] = a.splice(i, 1); a.splice(i + d, 0, x); set("rules", a); };
   const setStep = (i: number, p: Partial<FuStep>) => set("sequence", { ...form.sequence, steps: steps.map((s, n) => (n === i ? { ...s, ...p } : s)) });
 
   const save = async () => {
@@ -59,12 +138,12 @@ export function FollowUpsModule() {
     setBusy(false);
     if (saved) { setState({ ...state, settings: saved }); setForm(saved); notify("Saved. New enquiries use this wording straight away.", "ok"); } else notify("Could not save. Sign in again and retry.", "error");
   };
-  const test = async (which: "autoReply" | "bookingConfirm" | "step", index?: number) => {
+  const test = async (which: "autoReply" | "bookingConfirm" | "step" | "rule", index?: number) => {
     setTesting(`${which}${index ?? ""}`);
     const r = await testFollow(which, index);
     setTesting("");
     if (r.ok) notify(`Test sent to ${r.to}. Check the inbox and the spam folder.`, "ok");
-    else notify(r.error === "no_such_step" ? "Save the new step first, then test it." : why(r.code ?? r.error), "error");
+    else notify(r.error === "no_such_step" ? "Save the new step first, then test it." : r.error === "no_such_rule" ? "Save the new rule first, then test it." : why(r.code ?? r.error), "error");
   };
   const remove = async (id: string) => {
     if (await removeFollowPerson(id)) { notify("Removed from the series.", "ok"); await load(); } else notify("Could not remove. Sign in again and retry.", "error");
@@ -84,6 +163,27 @@ export function FollowUpsModule() {
       </Card>
 
       <TemplateEditor title="Instant reply" hint="Sent right after someone uses the contact form or quote wizard. At most one per address per day." value={form.autoReply} onChange={(t) => set("autoReply", t)} onTest={() => void test("autoReply")} testing={testing === "autoReply"} dirty={dirty} />
+      <Card>
+        <h2 className="text-base font-semibold text-foreground">Reply rules</h2>
+        <p className="text-sm text-muted-foreground">Choose different wording for the instant reply at different times or for different topics. Add, change, reorder or remove rules whenever you like. The first rule that matches wins. If none matches, the standard instant reply above is used. All times are Philippine time.</p>
+        <p className="text-sm text-foreground" data-testid="fu-now">Right now{state.now.manila ? ` (${state.now.manila})` : ""}, a new enquiry gets: {state.now.rule ? `your rule "${state.now.rule}"` : "your standard instant reply"}. This shows your last saved settings.</p>
+        {rules.length === 0 ? <p className="text-sm text-muted-foreground" data-testid="fu-norules">No rules yet. Add an away notice for a holiday, an after-hours reply, or a reply for one topic.</p> : (
+          <ol className="space-y-4">
+            {rules.map((r, i) => (
+              <RuleEditor key={r.id} rule={r} index={i} count={rules.length} onChange={(p) => setRule(i, p)} onMove={(d) => moveRule(i, d)} onRemove={() => set("rules", rules.filter((_, n) => n !== i))} onTest={() => void test("rule", i)} testing={testing === `rule${i}`} dirty={dirty} />
+            ))}
+          </ol>
+        )}
+        {rules.length < MAX_RULES && (
+          <div className="flex flex-wrap gap-3">
+            <Button type="button" variant="outline" size="sm" data-testid="fu-add-away" onClick={() => set("rules", [...rules, newRule("away", rules.length)])}>Add an away notice</Button>
+            <Button type="button" variant="outline" size="sm" data-testid="fu-add-hours" onClick={() => set("rules", [...rules, newRule("hours", rules.length)])}>Add an after-hours reply</Button>
+            <Button type="button" variant="outline" size="sm" data-testid="fu-add-topic" onClick={() => set("rules", [...rules, newRule("topic", rules.length)])}>Add a topic reply</Button>
+          </div>
+        )}
+        <p className="text-xs text-muted-foreground">Rules only choose the wording. The instant reply switch above and the main switch at the top still decide whether anything is sent.</p>
+      </Card>
+
       <TemplateEditor title="Booking confirmation" hint="Sent when someone books a call, with a calendar file attached." value={form.bookingConfirm} onChange={(t) => set("bookingConfirm", t)} onTest={() => void test("bookingConfirm")} testing={testing === "bookingConfirm"} dirty={dirty} />
 
       <Card>
@@ -107,10 +207,10 @@ export function FollowUpsModule() {
         {steps.length < 6 && <Button type="button" variant="outline" size="sm" data-testid="fu-add" onClick={() => set("sequence", { ...form.sequence, steps: [...steps, { day: Math.min(60, (steps.at(-1)?.day ?? 0) + 4), subject: "New step", body: "Hi {{firstName}},\n\n" }] })}>Add a step</Button>}
       </Card>
 
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <Button type="button" data-testid="fu-save" disabled={!dirty || busy} onClick={() => void save()}>{busy ? "Saving…" : "Save changes"}</Button>
         {dirty && <span className="text-xs text-muted-foreground">Unsaved changes</span>}
-        <Button type="button" variant="ghost" size="sm" onClick={() => setForm(state.defaults)}>Restore the suggested wording</Button>
+        <Button type="button" variant="ghost" size="sm" onClick={() => setForm({ ...state.defaults, rules: form.rules })}>Restore the suggested wording</Button>
       </div>
 
       <Card>
