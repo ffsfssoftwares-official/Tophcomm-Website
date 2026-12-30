@@ -6,6 +6,7 @@ import type { AccessEnv } from "./jwt";
 import type { InsightsEnv } from "./insights-env";
 import { purgeOld } from "./analytics";
 import { chatReady } from "./chat";
+import { afterSubmit, defer, followReady, runSequences, type FollowEnv } from "./followups";
 
 // Workers disallow eval; skip zod's JIT probe entirely.
 z.config({ jitless: true });
@@ -24,7 +25,7 @@ z.config({ jitless: true });
  *  8. Generic responses, no PII in logs
  */
 
-export interface Env extends AccessEnv, InsightsEnv {
+export interface Env extends AccessEnv, InsightsEnv, Pick<FollowEnv, "SEQ_DAILY_CAP" | "SEQ_RUN_CAP"> {
   ALLOWED_ORIGINS: string;
   MAIL_FROM: string;
   MAIL_TO: string;
@@ -56,6 +57,7 @@ const contactSchema = z
     topic: z.enum(TOPICS),
     message: text(10, 2000),
     consent: z.literal(true),
+    followUps: z.boolean().optional(), // optional, unticked by default: send me the follow-up emails
   })
   .strict();
 
@@ -71,6 +73,7 @@ const quoteSchema = z
     company: text(0, 120).optional(),
     phone: z.string().trim().max(30).regex(/^[+()\-.\s0-9]*$/).optional(),
     consent: z.literal(true),
+    followUps: z.boolean().optional(),
   })
   .strict();
 
@@ -137,20 +140,20 @@ async function sendEmail(kind: string, data: Record<string, unknown>, env: Env):
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
     const origin = request.headers.get("Origin");
     const url = new URL(request.url);
     const allowed = env.ALLOWED_ORIGINS.split(",").map((o) => o.trim());
 
     // Console API (published config, images, Access-protected admin endpoints).
-    const api = await handleApi(request, env);
+    const api = await handleApi(request, env, ctx);
     if (api) return api;
 
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: corsHeaders(origin, env) });
     }
     if (url.pathname === "/health") {
-      return json({ ok: true, mail: mailConfigured(env), analytics: Boolean(env.DB), chat: chatReady(env) }, 200, origin, env);
+      return json({ ok: true, mail: mailConfigured(env), analytics: Boolean(env.DB), chat: chatReady(env), followups: followReady(env) }, 200, origin, env);
     }
     if (request.method !== "POST" || url.pathname !== "/submit") {
       return json({ ok: false }, 404, origin, env);
@@ -217,10 +220,21 @@ export default {
       // A short code (for example mail_403 = sender domain not verified) helps diagnosis and reveals nothing sensitive.
       return json({ ok: false, error: failedCode }, 502, origin, env);
     }
+    // The team has been told. Now answer the visitor (and enrol them only if they ticked the box). Never blocks or fails the form.
+    if (parsedEnvelope.kind !== "newsletter") {
+      await defer(ctx, afterSubmit(env, {
+        kind: parsedEnvelope.kind,
+        name: String(data.name ?? ""),
+        email: String(data.email ?? ""),
+        topic: typeof data.topic === "string" ? data.topic : undefined,
+        followUps: data.followUps === true,
+      }));
+    }
     return json({ ok: true }, 200, origin, env);
   },
-  // Daily clean-up: analytics rows older than 400 days are deleted.
+  // Daily job: clean-up of old analytics rows, then the follow-up sequence.
   async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     ctx.waitUntil(purgeOld(env).then(() => undefined, () => undefined));
+    ctx.waitUntil(runSequences(env).then(() => undefined, () => undefined));
   },
 } satisfies ExportedHandler<Env>;

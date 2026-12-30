@@ -99,3 +99,13 @@ build({
   okLines: ["Finished. Open the website and the console, then read the short list that ends the run. The log is in the go-live-logs folder."],
   failLines: ["Stopped. Read the message above, fix it, then double-click SETUP-ALL.bat again: every step is safe to repeat."],
 });
+
+build({
+  file: "GROWTH-SETUP.bat",
+  title: "Tophcomm Systems - Auto-replies, follow-ups and search visibility",
+  banner: ["Tophcomm Systems ^| FS Softwares  -  auto-replies, follow-up emails, social links and search visibility", "Worker + Resend + optional Google Search Console + site deploy + live checks, in one run."],
+  needs: ["Have ready: a Resend key (resend.com > API Keys > Create API Key > Full access), pasted once at a hidden prompt. Enter skips it.", "Also ready: your Cloudflare API token, and (optional) the Google Search Console verification line. Click Allow in the Wrangler tab within two minutes.", "Takes about 12 minutes. Nothing is emailed to visitors until you switch Follow-ups on in the console."],
+  preset: "$h['Growth']=$true; ",
+  okLines: ["Finished. Read the numbered list at the end, then open the console: Follow-ups and Growth tabs. The log is in the go-live-logs folder."],
+  failLines: ["Stopped. Read the message above, fix it, then double-click GROWTH-SETUP.bat again: every step is safe to repeat."],
+});

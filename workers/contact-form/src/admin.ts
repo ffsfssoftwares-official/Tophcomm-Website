@@ -20,6 +20,8 @@ import { handleReviewsAdmin, handleReviewsPublic } from "./reviews";
 import { handleAnalyticsAdmin, handleAnalyticsPublic } from "./analytics";
 import { handleChatAdmin, handleChatPublic } from "./chat";
 import { handleBookingAdmin, handleBookingPublic } from "./booking";
+import { handleFollowAdmin, handleFollowPublic } from "./followups";
+import { handleGrowthAdmin } from "./growth";
 import type { InsightsEnv } from "./insights-env";
 import { DEFAULT_CONFIG, cleanText, sanitizeConfig, type SiteConfig } from "../../../shared/site-config";
 
@@ -36,6 +38,8 @@ export interface ApiEnv extends AccessEnv, InsightsEnv {
   RESEND_API_KEY?: string;
   MAIL?: { send(message: unknown): Promise<void> };
   NOTIFY_TO?: string;
+  SEQ_DAILY_CAP?: string;
+  SEQ_RUN_CAP?: string;
 }
 
 const MAX_IMAGE_BYTES = 1_500_000;
@@ -106,7 +110,7 @@ async function handlePublic(request: Request, url: URL, env: ApiEnv): Promise<Re
   return null;
 }
 
-export async function handleApi(request: Request, env: ApiEnv): Promise<Response | null> {
+export async function handleApi(request: Request, env: ApiEnv, ctx?: { waitUntil(p: Promise<unknown>): void }): Promise<Response | null> {
   const url = new URL(request.url);
   if (!url.pathname.startsWith("/api/")) return null;
   const origin = request.headers.get("Origin");
@@ -120,8 +124,10 @@ export async function handleApi(request: Request, env: ApiEnv): Promise<Response
   if (analytics) return analytics;
   const chat = await handleChatPublic(request, url, env);
   if (chat) return chat;
-  const booking = await handleBookingPublic(request, url, env);
+  const booking = await handleBookingPublic(request, url, env, ctx);
   if (booking) return booking;
+  const unsub = await handleFollowPublic(request, url, env);
+  if (unsub) return unsub;
 
   if (request.method === "OPTIONS" && (url.pathname === "/api/config" || url.pathname.startsWith("/api/media/"))) {
     return new Response(null, { status: 204, headers: { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, OPTIONS", "Access-Control-Max-Age": "600" } });
@@ -239,6 +245,10 @@ export async function handleApi(request: Request, env: ApiEnv): Promise<Response
   if (chatAdmin) return chatAdmin;
   const bookingAdmin = await handleBookingAdmin(request, url, env, me, cors);
   if (bookingAdmin) return bookingAdmin;
+  const followAdmin = await handleFollowAdmin(request, url, env, me, cors);
+  if (followAdmin) return followAdmin;
+  const growthAdmin = await handleGrowthAdmin(request, url, env, me, cors);
+  if (growthAdmin) return growthAdmin;
 
   return reply({ ok: false, error: "not_found" }, 404, cors);
 }

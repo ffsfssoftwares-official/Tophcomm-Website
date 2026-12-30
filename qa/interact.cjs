@@ -205,7 +205,7 @@ async function newCtx(browser, opts = {}) {
     check("step 4: rejects malformed email", (await page.getByText("Enter a valid email address").count()) === 1);
     await page.getByLabel("Work email *").fill("ben@example.com");
     await page.getByLabel("Phone").fill("+63 900 000 0000");
-    await page.getByRole("checkbox").check();
+    await page.getByRole("checkbox").first().check();
     await page.getByRole("button", { name: /Continue/ }).click();
     await page.waitForSelector("h2:has-text('Review and submit')");
     const review = await page.locator("dl").textContent();
@@ -241,12 +241,12 @@ async function newCtx(browser, opts = {}) {
     await page.getByLabel("Name *").fill("Ana Reyes");
     await page.getByLabel("Work email *").fill("ana@example.com");
     await page.getByLabel("How can we help? *").fill("We would like to discuss a telecom rollout programme.");
-    await page.getByRole("checkbox").check();
+    await page.getByRole("checkbox").first().check();
     await page.waitForTimeout(3300);
     await page.getByRole("button", { name: /Send message/ }).click();
     await page.waitForSelector("text=Message sent", { timeout: 6000 });
     check("contact form submits and confirms", true);
-    check("contact payload kind=contact, strict keys only", posts[0]?.kind === "contact" && Object.keys(posts[0].data).sort().join() === "company,consent,email,message,name,topic", Object.keys(posts[0]?.data || {}).join());
+    check("contact payload kind=contact, strict keys only", posts[0]?.kind === "contact" && Object.keys(posts[0].data).sort().join() === "company,consent,email,followUps,message,name,topic", Object.keys(posts[0]?.data || {}).join());
     // newsletter
     await page.locator("#nl-email").scrollIntoViewIfNeeded();
     await page.locator("#nl-email").fill("news@example.com");
@@ -272,7 +272,7 @@ async function newCtx(browser, opts = {}) {
     await page.getByLabel("Work email *").fill("ana@example.com");
     await page.getByLabel("Topic *").selectOption("Support");
     await page.getByLabel("How can we help? *").fill("Testing the failure path when the API is unreachable.");
-    await page.getByRole("checkbox").check();
+    await page.getByRole("checkbox").first().check();
     await page.waitForTimeout(500);
     await page.getByRole("button", { name: /Send message/ }).click();
     await page.waitForSelector("form [role='alert']:has-text('hello@tophcomm.systems')", { timeout: 6000 });

@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { FieldError, Input, Label, Textarea } from "@/components/ui/form-controls";
 import { Select } from "@/components/ui/select";
 import { Turnstile, type TurnstileHandle } from "@/components/Turnstile";
+import { FollowUpsOptIn } from "@/components/forms/FollowUpsOptIn";
 import { cn } from "@/lib/utils";
 
 const STEPS = ["Interest", "Scope", "Budget", "Contact", "Review"] as const;
@@ -338,6 +339,7 @@ export function QuoteWizard() {
             </label>
             <FieldError id="q-consent-err" message={errors.consent?.message} />
           </div>
+          <FollowUpsOptIn {...register("followUps")} />
         </div>
       )}
 

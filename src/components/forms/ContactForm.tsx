@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { FieldError, Input, Label, Textarea } from "@/components/ui/form-controls";
 import { Select } from "@/components/ui/select";
 import { Turnstile, type TurnstileHandle } from "@/components/Turnstile";
+import { FollowUpsOptIn } from "@/components/forms/FollowUpsOptIn";
 
 export function ContactForm() {
   const [params] = useSearchParams();
@@ -130,6 +131,8 @@ export function ContactForm() {
         </label>
         <FieldError id="c-consent-err" message={errors.consent?.message} />
       </div>
+
+      <FollowUpsOptIn {...register("followUps")} />
 
       <Turnstile ref={ts} active={armed} onToken={setToken} />
 

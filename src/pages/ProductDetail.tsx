@@ -3,6 +3,7 @@ import { ArrowRight, CheckCircle2, Download, MonitorSmartphone } from "lucide-re
 import { PRODUCTS, getProduct } from "@/data/products";
 import { SERVICES } from "@/data/services";
 import { Seo } from "@/components/Seo";
+import { ShareBar } from "@/components/ShareBar";
 import { PageHeader } from "@/components/PageHeader";
 import { Icon } from "@/components/Icon";
 import { Reveal } from "@/components/Reveal";
@@ -160,6 +161,11 @@ export default function ProductDetail() {
               </li>
             ))}
           </ul>
+        </div>
+      </section>
+      <section className="border-t border-border py-6" aria-label="Share">
+        <div className="container-x">
+          <ShareBar path={`/products/${product.slug}`} title={product.name} />
         </div>
       </section>
       <CtaBand />

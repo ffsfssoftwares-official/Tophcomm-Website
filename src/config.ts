@@ -25,6 +25,8 @@ export interface SiteInfo {
   country: string;
   year: number;
   socials: { label: string; href: string }[];
+  /** Topics the business wants to be found for. Published as the organisation's `knowsAbout`; editable in Console > Growth. */
+  knowsAbout: string[];
 }
 
 /** Defaults. The console can override contact, legal and social values at runtime (see lib/site-config.ts). */
@@ -54,6 +56,16 @@ export const SITE_DEFAULTS: SiteInfo = {
     { label: "LinkedIn", href: "https://www.linkedin.com/company/tophcommsystems" },
     { label: "Facebook", href: "https://www.facebook.com/tophcommsystems" },
     { label: "YouTube", href: "https://www.youtube.com/tophcommsystems" },
+  ],
+  knowsAbout: [
+    "Telecom infrastructure services",
+    "Network deployment and optimization",
+    "Enterprise software development",
+    "ERP implementation and integration",
+    "Construction ERP software",
+    "Project costing and procurement software",
+    "Cybersecurity and compliance advisory",
+    "Project and program management",
   ],
 };
 

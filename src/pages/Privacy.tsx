@@ -7,7 +7,7 @@ export default function Privacy() {
     <LegalLayout
       title="Privacy policy"
       path="/privacy"
-      updated="15 December 2026"
+      updated="30 December 2026"
       description="How Tophcomm Systems and FS Softwares collect, use, store and protect personal data, aligned with the Philippine Data Privacy Act (RA 10173) and GDPR principles."
     >
       <h2>1. Who we are</h2>
@@ -39,6 +39,9 @@ export default function Privacy() {
         <li>
           <strong>If you book a call</strong>: your name, email address, the topic and any note you type, together with the time you chose. We use them only to arrange the call, keep them until 30 days after it, and our team can see them in our admin console. Nothing else about you is stored with a booking.
         </li>
+        <li>
+          <strong>If we reply by email</strong>: when you send a contact or quote form or book a call and the email service is switched on, we send you an automatic acknowledgement or booking confirmation (with a calendar file). We keep a one-way hash of your address for 24 hours so you do not get the same acknowledgement twice. If you also tick the optional follow-up box, we keep your email address and first name to send a short series of emails, as described in section 10.
+        </li>
       </ul>
       <p>We do not use advertising cookies and we do not sell personal data.</p>
 
@@ -46,6 +49,7 @@ export default function Privacy() {
       <ul>
         <li>To respond to your enquiry or prepare a quote (consent and steps at your request before a contract).</li>
         <li>To send newsletter updates, only if you subscribe (consent). You can unsubscribe at any time.</li>
+        <li>To send the optional follow-up emails, only if you tick the box on the form (consent). Acknowledgements and booking confirmations answer a request you just made.</li>
         <li>To secure and improve the website (legitimate interests).</li>
       </ul>
 
@@ -54,7 +58,7 @@ export default function Privacy() {
       <ul>
         <li>Cloudflare: DNS, network security, form processing (Workers), spam protection (Turnstile) and analytics.</li>
         <li>GitHub: hosting of the static website files. Form submissions do not pass through GitHub.</li>
-        <li>An email delivery provider that forwards form submissions to our inbox.</li>
+        <li>Email delivery providers: one forwards form submissions to our inbox, and Resend sends the acknowledgements, booking confirmations and optional follow-up emails to you.</li>
         <li>Cal.com, only if you choose to book a call (loaded when you open the booking dialog).</li>
         <li>Cloudflare Workers AI (or, if we switch it on, Anthropic) to write the AI assistant's replies. They process the messages you send the assistant for that purpose.</li>
       </ul>
@@ -83,7 +87,12 @@ export default function Privacy() {
       <h2>9. Children</h2>
       <p>This website is for business audiences and is not directed at children.</p>
 
-      <h2>10. Changes</h2>
+      <h2 id="follow-ups">10. Follow-up emails</h2>
+      <p>
+        The follow-up series is optional and off unless you tick the box. It is a short run of useful emails over about two weeks: a checklist, a guide and an invitation to talk. Every email has an unsubscribe link, and you can also reply and ask us to stop. We keep your email address and first name only until the series finishes, you unsubscribe, three sends fail, or 120 days pass, whichever is first, and then delete them. After you unsubscribe we keep a one-way hash of your address, not the address itself, so you are not signed up again by mistake. We never sell or share this list.
+      </p>
+
+      <h2>11. Changes</h2>
       <p>We will update this page when our practices change and revise the date above.</p>
     </LegalLayout>
   );

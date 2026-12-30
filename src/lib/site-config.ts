@@ -95,6 +95,7 @@ function applyContent(cfg: SiteConfig): void {
 // ---------------------------------------------------------------- site values
 const SOCIAL_LABELS: Record<string, string> = {
   linkedin: "LinkedIn", facebook: "Facebook", youtube: "YouTube", github: "GitHub", x: "X", instagram: "Instagram", tiktok: "TikTok",
+  whatsapp: "WhatsApp", messenger: "Messenger", telegram: "Telegram", threads: "Threads", pinterest: "Pinterest", reddit: "Reddit", discord: "Discord",
 };
 
 function applySite(cfg: SiteConfig): void {
@@ -107,6 +108,7 @@ function applySite(cfg: SiteConfig): void {
   SITE.registration = cfg.company.registration;
   const configured = Object.entries(cfg.social).map(([k, href]) => ({ label: SOCIAL_LABELS[k] ?? k, href: href as string }));
   SITE.socials = configured.length ? configured : [...SITE_DEFAULTS.socials];
+  SITE.knowsAbout = cfg.seo.targets.length ? [...cfg.seo.targets] : [...SITE_DEFAULTS.knowsAbout];
 
   ENV.turnstileSiteKey = cfg.integrations.turnstileSiteKey || ENV_DEFAULTS.turnstileSiteKey;
   ENV.calLink = cfg.integrations.calLink || ENV_DEFAULTS.calLink;

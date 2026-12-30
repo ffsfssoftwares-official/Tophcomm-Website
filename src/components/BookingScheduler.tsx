@@ -5,6 +5,7 @@ import { track } from "@/lib/track";
 import { sanitizeText } from "@/lib/security";
 import { Button } from "@/components/ui/button";
 import { Turnstile, type TurnstileHandle } from "@/components/Turnstile";
+import { FollowUpsOptIn } from "@/components/forms/FollowUpsOptIn";
 
 interface SlotData { title: string; durationMin: number; tzLabel: string; slots: string[] }
 interface Done { ref: string; start: string; end: string; title: string; notified: boolean }
@@ -33,6 +34,7 @@ export function BookingScheduler({ onClose }: { onClose?: () => void }) {
   const [slot, setSlot] = useState("");
   const [name, setName] = useState(""); const [email, setEmail] = useState(""); const [topic, setTopic] = useState(TOPICS[0]); const [notes, setNotes] = useState("");
   const [honeypot, setHoneypot] = useState("");
+  const [followUps, setFollowUps] = useState(false);
   const [token, setToken] = useState("");
   const [armed, setArmed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -74,7 +76,7 @@ export function BookingScheduler({ onClose }: { onClose?: () => void }) {
     try {
       const res = await fetch(`${ENV.formsEndpoint}/api/booking/book`, {
         method: "POST", mode: "cors", credentials: "omit", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ slot, name: sanitizeText(name, 80), email: email.trim(), topic, notes: sanitizeText(notes, 1000), turnstileToken: token, startedAt: startedAt.current, website: honeypot }),
+        body: JSON.stringify({ slot, name: sanitizeText(name, 80), email: email.trim(), topic, notes: sanitizeText(notes, 1000), followUps, turnstileToken: token, startedAt: startedAt.current, website: honeypot }),
       });
       let j: Record<string, unknown> | null = null;
       try { j = await res.json(); } catch { /* no body */ }
@@ -155,6 +157,7 @@ export function BookingScheduler({ onClose }: { onClose?: () => void }) {
             <select className={`${field} mt-1`} value={topic} onChange={(e) => setTopic(e.target.value)}>{TOPICS.map((t) => <option key={t}>{t}</option>)}</select>
           </label>
           <label className="text-sm text-foreground sm:col-span-2">Anything we should know? (optional)<textarea className={`${field} mt-1 min-h-[80px]`} value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={1000} /></label>
+          <div className="sm:col-span-2"><FollowUpsOptIn checked={followUps} onChange={(e) => setFollowUps(e.target.checked)} /></div>
           <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden"><label>Website<input tabIndex={-1} autoComplete="off" value={honeypot} onChange={(e) => setHoneypot(e.target.value)} /></label></div>
         </div>
       )}

@@ -75,7 +75,8 @@ const axeRun = async (p) => { await p.evaluate(AXE); return p.evaluate(async () 
     await p.evaluate(() => { const a = document.createElement("a"); a.href = "https://example.org/x"; a.textContent = "out"; a.id = "out"; document.body.appendChild(a); a.addEventListener("click", (e) => e.preventDefault()); const m = document.createElement("a"); m.href = "mailto:hello@tophcomm.systems"; m.id = "mail"; m.textContent = "mail"; m.addEventListener("click", (e) => e.preventDefault()); document.body.appendChild(m); });
     await p.click("#out"); await p.click("#mail"); await wait(p, 400);
     check("tracking: outbound links record only the host, mailto links are counted", st.collect.some((x) => x.n === "outbound" && x.b === "example.org") && st.collect.some((x) => x.n === "email_click"));
-    await p.goto(BASE + "/no-such-page", { waitUntil: "networkidle" }); await wait(p, 1200);
+    await p.goto(BASE + "/no-such-page", { waitUntil: "networkidle" });
+    for (let i = 0; i < 20 && !st.collect.some((x) => x.n === "not_found" && x.b === "/no-such-page"); i++) await wait(p, 300);
     check("tracking: a missing page is recorded as not_found with its path", st.collect.some((x) => x.n === "not_found" && x.b === "/no-such-page"));
     check("tracking: no page errors", errs.length === 0, errs.join("; "));
     await ctx.close();
@@ -114,7 +115,7 @@ const axeRun = async (p) => { await p.evaluate(AXE); return p.evaluate(async () 
     check("chat: a hand-over offer shows the 'Send the team a message' button", await panel.getByRole("button", { name: "Send the team a message" }).count() === 1);
     check("chat: the visit tracker records opens and answers", st.collect.some((x) => x.n === "chat_open") && st.collect.some((x) => x.n === "chat_message"));
     await panel.getByRole("button", { name: "Send the team a message" }).click();
-    await panel.getByLabel("Your name").fill("Ana Reyes"); await panel.getByLabel("Email").fill("ana@example.com");
+    await panel.getByLabel("Your name").fill("Ana Reyes"); await panel.getByLabel("Email", { exact: true }).fill("ana@example.com");
     await panel.getByRole("button", { name: "Send message" }).click(); await wait(p, 500);
     check("chat: the hand-over form sends name, email and message, and the chat only if the box is ticked", st.lead.length === 1 && st.lead[0].name === "Ana Reyes" && st.lead[0].shareChat === false && st.lead[0].messages.length === 0 && st.lead[0].website === "");
     check("chat: the visitor sees a confirmation", (await panel.innerText()).includes("We have your message"));

@@ -17,8 +17,9 @@ import { z } from "zod";
 import { cleanText } from "../../../shared/site-config";
 import { audit, randomHex, rateLimited, readJson, verifyTurnstile, type GuardEnv } from "./guards";
 import { sendMail, type MailEnv } from "./mail";
+import { afterBooking, defer, type FollowEnv } from "./followups";
 
-export interface BookingEnv extends GuardEnv, MailEnv {
+export interface BookingEnv extends GuardEnv, MailEnv, Pick<FollowEnv, "SEQ_DAILY_CAP" | "SEQ_RUN_CAP"> {
   ALLOWED_ORIGINS: string;
   MIN_FILL_MS?: string;
 }
@@ -134,12 +135,13 @@ const bookSchema = z.object({
   email: z.string().trim().max(120).regex(/^[^\s@<>"']{1,64}@[a-z0-9.-]{1,200}\.[a-z]{2,24}$/i),
   topic: z.string().trim().max(60).optional().default(""),
   notes: z.string().trim().max(1000).optional().default(""),
+  followUps: z.boolean().optional().default(false),
   turnstileToken: z.string().max(4096).optional().default(""),
   startedAt: z.number().int(),
   website: z.string().max(300).optional().default(""),
 });
 
-export async function handleBookingPublic(request: Request, url: URL, env: BookingEnv): Promise<Response | null> {
+export async function handleBookingPublic(request: Request, url: URL, env: BookingEnv, ctx?: { waitUntil(p: Promise<unknown>): void }): Promise<Response | null> {
   if (!url.pathname.startsWith("/api/booking/")) return null;
   const origin = request.headers.get("Origin");
   const originOk = !!origin && env.ALLOWED_ORIGINS.split(",").map((o) => o.trim()).includes(origin);
@@ -195,6 +197,7 @@ export async function handleBookingPublic(request: Request, url: URL, env: Booki
       });
       if (err) notified = false;
     } catch { notified = false; }
+    await defer(ctx, afterBooking(env, { ref: mine, name: record.name, email: record.email, title: s.title, startMs: start, endMs: end, minutes: s.durationMin, when: hostLabel(start), followUps: body.followUps }));
     return reply({ ok: true, ref: mine, title: s.title, start: new Date(start).toISOString(), end: new Date(end).toISOString(), durationMin: s.durationMin, notified }, 200, echo);
   }
 

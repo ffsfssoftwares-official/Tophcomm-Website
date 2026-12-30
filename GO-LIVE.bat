@@ -241,7 +241,8 @@ param(
   [switch]$FixForm,
   [switch]$FixFormResend,
   [switch]$AddAi,
-  [switch]$SetupAll
+  [switch]$SetupAll,
+  [switch]$Growth
 )
 
 $ErrorActionPreference = 'Stop'
@@ -291,6 +292,7 @@ if ($Root -notmatch $SafePath) {
 $RxOwner = '^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$'
 $RxRepo  = '^[A-Za-z0-9._-]{1,100}$'
 $RxAcct  = '^[0-9a-f]{32}$'
+$RxGoogle = '^(google-site-verification=)?[A-Za-z0-9_-]{20,100}$'
 $RxCal   = '^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)?$'
 $RxGa4   = '^G-[A-Za-z0-9]{4,20}$'
 $RxCfTok = '^[A-Za-z0-9]{16,64}$'
@@ -2113,6 +2115,99 @@ function Invoke-FixForm {
   Write-Host '  set it with: cd workers\contact-form ; npx wrangler secret put RESEND_API_KEY   then delete the Full access key in Resend.'
 }
 
+function Add-GoogleVerification {
+  # Search Console "Domain property" is proven by a TXT record on the apex. The value is public. This adds it once.
+  $val = [string](Get-State 'googleTxt' (Cfg 'googleVerification' ''))
+  if ($val -notmatch $RxGoogle) { $val = '' }
+  Write-Host ''
+  Write-Host '  GOOGLE SEARCH CONSOLE (optional, 3 minutes, free):' -ForegroundColor Yellow
+  Write-Host '   1. A browser tab opens at Search Console. Choose Add property > Domain, and type tophcomm.systems'
+  Write-Host '   2. Google shows a TXT record that starts with google-site-verification= . Copy that whole line.'
+  Write-Host '   3. Paste it here (it is public, not a secret) and press Enter. Press Enter with nothing typed to skip.'
+  Open-Page 'https://search.google.com/search-console/welcome'
+  $in = Ask-Valid 'Google verification line' $val $RxGoogle 'It starts with google-site-verification= followed by a long string of letters, digits, - and _ . Press Enter to skip.' -Optional -Strip '["\x27\s]'
+  if (-not $in) { Write-Info 'Skipped. You can add it later: run GROWTH-SETUP.bat again, or add the TXT record in Cloudflare DNS.'; return }
+  if ($in -notmatch '^google-site-verification=') { $in = 'google-site-verification=' + $in }
+  Set-State 'googleTxt' $in
+  if (-not $script:CfToken) { if (-not (Ensure-CfToken -Soft)) { Write-Warn2 'No Cloudflare token, so the TXT record was not added. Add it in Cloudflare DNS: type TXT, name @, content = the line you copied.'; return } }
+  $zone = Get-ZoneId
+  if (-not $zone) { Write-Warn2 'The zone was not found, so the TXT record was not added.'; return }
+  $have = @(Cf 'GET' "/zones/$($zone.id)/dns_records?type=TXT&name=$Domain&per_page=100" -AllowFail)
+  $dup = @($have | Where-Object { $_ -and ("$($_.content)" -like "*$in*") })
+  if ($dup.Count -gt 0) { Write-Ok 'The Google verification record is already in DNS'; return }
+  $r = Cf 'POST' "/zones/$($zone.id)/dns_records" @{ type = 'TXT'; name = $Domain; content = $in; ttl = 3600 } -AllowFail
+  if ($r) { Write-Ok 'Google verification TXT record added. Go back to Search Console and press Verify (it can take a few minutes).' }
+  else { Write-Warn2 'Cloudflare did not let this token add the TXT record (it needs Zone > DNS > Edit). Add it by hand: Cloudflare DNS > Add record > TXT, name @, content = the line you copied.' }
+}
+
+function Test-GrowthLive {
+  Write-Info 'Checking follow-up emails, the unsubscribe page and the search files ...'
+  $h = Invoke-Http 'GET' "$FormsBase/health"
+  if ($h.Code -eq 200 -and $h.Json -and $h.Json.followups -eq $true) {
+    Write-Ok 'The Worker reports follow-up emails: ready (switch them on in Console > Follow-ups)'
+    [void]$script:Results.Add('PASS  Follow-ups ready')
+  } else {
+    Write-Warn2 'The Worker does not report follow-up emails as ready. It needs the Resend key, the sender address and the hash salt. Run GROWTH-SETUP.bat again and paste the Resend key when asked.'
+  }
+  $u = Invoke-Http 'GET' "$FormsBase/api/unsub?e=x&t=y"
+  if ($u.Code -ge 200 -and $u.Code -lt 500 -and ([string]$u.Text) -match 'not valid') { Write-Ok 'The unsubscribe page is live and refuses a made-up link'; [void]$script:Results.Add('PASS  Unsubscribe route') }
+  else { Write-Warn2 ("The unsubscribe page did not answer as expected (HTTP " + $u.Code + "). Run GROWTH-SETUP.bat again so the Worker has the newest code.") }
+  $key = '26568ed0e6d41e9e6b6b30d5edc7f38c'
+  [void](Test-Url 'IndexNow key file' "$SiteBase/$key.txt" @(200) { param($b) ([string]$b).Trim() -eq '26568ed0e6d41e9e6b6b30d5edc7f38c' } -WarnOnly)
+  [void](Test-Url 'llms.txt (a plain summary for AI assistants)' "$SiteBase/llms.txt" @(200) { param($b) $b -match 'Tophcomm' } -WarnOnly)
+  [void](Test-Url 'Unsubscribe wording is on the Privacy page' "$SiteBase/privacy/" @(200) { param($b) $b -match 'Follow-up emails' } -WarnOnly)
+}
+
+function Invoke-Growth {
+  Write-Phase 'GROW' 'Turn on auto-replies, follow-up emails and search visibility'
+  Write-Host '  This does, in order:'
+  Write-Host '    1. Worker + database + AI: deploys the newest Worker (follow-ups, auto-reply, booking confirmations).'
+  Write-Host '    2. Resend: adds tophcomm.systems, creates its DNS records, waits for verification, sets the key on the Worker.'
+  Write-Host '    3. Google Search Console (optional): adds the verification TXT record for you.'
+  Write-Host '    4. GitHub + site deploy: publishes the new pages, share buttons, opt-in boxes, llms.txt and the IndexNow key.'
+  Write-Host '    5. Live checks, then a short list of what is still yours (console switch-on, Search Console, social replies).'
+  Write-Host '  You click Allow once in the Wrangler tab (within two minutes) and paste the Resend key once at a hidden prompt.'
+  Write-Host '  Nothing is emailed to visitors until YOU switch Follow-ups on in the console. It is off by default.'
+  if ($Plan) { Write-PlanLine 'preflight; AddAi chain; Resend key, domain, DNS, secret; optional Google TXT; inputs; github; deploy; growth live checks; checks'; return }
+  Phase-Preflight
+  Invoke-AddAi -Chain
+
+  $toml = Join-Path $Root 'workers/contact-form/wrangler.toml'
+  $wdir = Join-Path $Root 'workers/contact-form'
+  Write-Host ''
+  Write-Host '  RESEND (sends the instant replies and follow-up emails to visitors):' -ForegroundColor Yellow
+  Write-Host '   resend.com > API Keys > Create API Key > Full access. Copy it with the copy button, paste once, press Enter.'
+  Write-Host '   The free plan is enough (100 emails a day). Press Enter with nothing typed to skip it and add it later.'
+  Ensure-ResendKey
+  Phase-Email
+  if ($script:ResendKey) {
+    Push-Location $wdir
+    try {
+      $json = ConvertTo-Json -InputObject @{ RESEND_API_KEY = $script:ResendKey } -Compress
+      $r = Invoke-Native 'npx' @('wrangler','secret','bulk') -Quiet -StdIn $json
+      if ($r.Code -ne 0) { Stop-GoLive 'Setting the mail key on the Worker failed.' 'Set it by hand: cd workers\contact-form ; npx wrangler secret put RESEND_API_KEY' }
+      Write-Ok 'Mail key set on the Worker (not shown)'
+    } finally { Pop-Location }
+  } else {
+    Write-Warn2 'No Resend key, so follow-up emails and auto-replies stay unavailable. Everything else carries on. Run GROWTH-SETUP.bat again when you have the key.'
+  }
+
+  Add-GoogleVerification
+
+  Phase-Inputs
+  Phase-GitHub
+  Phase-Deploy
+  Test-GrowthLive
+  Phase-Checks
+  Write-Host ''
+  Write-Host '  GROWTH: WHAT TO DO NEXT (in this order):' -ForegroundColor Green
+  Write-Host "   1. Open $SiteBase/console > Follow-ups: press Send me a test on each message, read them, then switch Follow-ups on."
+  Write-Host "   2. Console > Growth: add your real search targets, press Add to draft, then Publish. Press Ping search engines once after publishing."
+  Write-Host '   3. Search Console: press Verify, then Sitemaps > add sitemap.xml. Bing Webmaster Tools > Import from Google Search Console.'
+  Write-Host '   4. Console > Site: add every social profile you really have, then Publish. Use the Growth tab to make tagged links for each network.'
+  Write-Host '   5. Facebook, Messenger and WhatsApp replies: follow docs/SOCIAL-REPLIES.md (about 15 minutes, no code).'
+  Write-Host '   6. Read docs/SEO-PLAYBOOK.md: the weekly routine that actually moves rankings.'
+}
 function Invoke-SetupAll {
   Write-Phase 'ALL' 'One-click setup: AI employee, analytics, website deploy and live checks'
   Write-Host '  Order: tools check > Worker, database and AI > GitHub push > site deploy > end-to-end test of Toph > live checks.'
@@ -2142,7 +2237,7 @@ try {
     if ($Phases -notcontains $onlyName) { Stop-GoLive "Unknown phase '$onlyName'." ("Use one of: " + ($Phases -join ', ')) }
   }
   Sync-SelfScript
-  if ($SetupAll) { Invoke-SetupAll } elseif ($AddAi) { Invoke-AddAi } elseif ($FixFormResend) { Invoke-FixForm } elseif ($FixForm) { Invoke-FixFormRouting } else {
+  if ($Growth) { Invoke-Growth } elseif ($SetupAll) { Invoke-SetupAll } elseif ($AddAi) { Invoke-AddAi } elseif ($FixFormResend) { Invoke-FixForm } elseif ($FixForm) { Invoke-FixFormRouting } else {
     Show-Board
     Collect-Secrets
     foreach ($p in $Phases) {

@@ -76,3 +76,7 @@ Weekly: open Console > Insights, clear anything odd, and check the hand-overs ar
 ## Booking calendar
 
 Weekly: open Console > Bookings, reply to each new booking with the meeting link, and cancel any you cannot take. If you travel or are unavailable, untick the days or switch bookings off. Details are in `docs/BOOKING.md`.
+
+## Auto-replies, follow-ups and search
+
+Follow-up emails, the instant reply and booking confirmations are managed in Console > Follow-ups. Search targets, tagged links and the search-engine ping are in Console > Growth. Setup and limits: `docs/FOLLOW-UPS.md`. Weekly routine: `docs/SEO-PLAYBOOK.md`. Social inbox replies: `docs/SOCIAL-REPLIES.md`. Run `GROWTH-SETUP.bat` to deploy; it puts the Worker live before the site.

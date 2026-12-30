@@ -12,6 +12,7 @@ export function changedSections(a: SiteConfig, b: SiteConfig): string[] {
   if (j(a.emails) !== j(b.emails)) out.push("Email addresses");
   if (j(a.social) !== j(b.social)) out.push("Social links");
   if (j(a.integrations) !== j(b.integrations)) out.push("Integrations");
+  if (j(a.seo) !== j(b.seo)) out.push("Search targets");
   if (j(a.partners) !== j(b.partners)) out.push("Partners");
   if (j(a.content.hidden) !== j(b.content.hidden)) out.push("Shown and hidden items");
   if (j(a.content.overrides) !== j(b.content.overrides)) out.push("Reworded text");

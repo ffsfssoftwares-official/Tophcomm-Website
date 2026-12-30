@@ -3,7 +3,7 @@ import { SITE_DEFAULTS } from "@/config";
 import { useConsole } from "./ctx";
 import { Card, Panel, SelectField, TextField, Toggle } from "./ui";
 
-const SOCIAL_LABEL: Record<string, string> = { linkedin: "LinkedIn", facebook: "Facebook", youtube: "YouTube", github: "GitHub", x: "X", instagram: "Instagram", tiktok: "TikTok" };
+const SOCIAL_LABEL: Record<string, string> = { linkedin: "LinkedIn", facebook: "Facebook", youtube: "YouTube", github: "GitHub", x: "X", instagram: "Instagram", tiktok: "TikTok", whatsapp: "WhatsApp (wa.me link)", messenger: "Messenger (m.me link)", telegram: "Telegram", threads: "Threads", pinterest: "Pinterest", reddit: "Reddit", discord: "Discord" };
 
 export function SiteModule() {
   const { draft, patch } = useConsole();

@@ -19,9 +19,11 @@ import { InsightsModule } from "./InsightsModule";
 import { AiModule } from "./AiModule";
 import { VersionsModule } from "./VersionsModule";
 import { BookingsModule } from "./BookingsModule";
+import { FollowUpsModule } from "./FollowUpsModule";
+import { GrowthModule } from "./GrowthModule";
 import { Card, Panel } from "./ui";
 
-type ModuleId = "overview" | "design" | "content" | "partners" | "site" | "integrations" | "media" | "reviews" | "bookings" | "insights" | "ai" | "versions";
+type ModuleId = "overview" | "design" | "content" | "partners" | "site" | "integrations" | "media" | "reviews" | "bookings" | "followups" | "growth" | "insights" | "ai" | "versions";
 const BACKUP_KEY = "tophcomm-console-unsaved";
 const MODULES: { id: ModuleId; label: string }[] = [
   { id: "overview", label: "Overview" },
@@ -33,6 +35,8 @@ const MODULES: { id: ModuleId; label: string }[] = [
   { id: "media", label: "Media library" },
   { id: "reviews", label: "Reviews" },
   { id: "bookings", label: "Bookings" },
+  { id: "followups", label: "Follow-ups" },
+  { id: "growth", label: "Growth" },
   { id: "insights", label: "Insights" },
   { id: "ai", label: "AI employee" },
   { id: "versions", label: "Versions" },
@@ -261,6 +265,8 @@ function Workspace({ initial }: { initial: ConsoleState }) {
           {module === "media" && <MediaModule />}
           {module === "reviews" && <ReviewsModule />}
           {module === "bookings" && <BookingsModule />}
+          {module === "followups" && <FollowUpsModule />}
+          {module === "growth" && <GrowthModule />}
           {module === "insights" && <InsightsModule />}
           {module === "ai" && <AiModule />}
           {module === "versions" && <VersionsModule history={history} activity={activity} draft={draft} onImport={importConfig} onRollback={doRollback} busy={busy} />}
@@ -281,6 +287,8 @@ function Overview({ issues, published, draft, unpublished, go }: { issues: Issue
     { id: "media", title: "Media library", text: "Upload and manage logos and photos." },
     { id: "reviews", title: "Reviews", text: "Invite clients, approve what they write, and switch the page and rating tab." },
     { id: "bookings", title: "Bookings", text: "Call hours, length and rules, and everyone who booked. Visitors pick a time on the website." },
+    { id: "followups", title: "Follow-ups", text: "Instant reply, booking confirmation and an optional email series. Edit the wording, test it, switch it on." },
+    { id: "growth", title: "Growth", text: "Tracked links for every platform, search targets, and a ping to search engines about new pages." },
     { id: "insights", title: "Insights", text: "Visitors, sources, places, devices and what people do. Cookie-free." },
     { id: "ai", title: "AI employee", text: "Toph answers visitors, collects enquiries and hands over to you. One switch." },
   ];

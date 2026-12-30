@@ -8,7 +8,7 @@
  */
 import { DESIGN_IDS, isDesignId, type DesignId } from "../src/lib/design-ids";
 
-export const SOCIAL_KEYS = ["linkedin", "facebook", "youtube", "github", "x", "instagram", "tiktok"] as const;
+export const SOCIAL_KEYS = ["linkedin", "facebook", "youtube", "github", "x", "instagram", "tiktok", "whatsapp", "messenger", "telegram", "threads", "pinterest", "reddit", "discord"] as const;
 export type SocialKey = (typeof SOCIAL_KEYS)[number];
 
 /** Which text fields of each collection the console may override. */
@@ -52,6 +52,8 @@ export interface SiteConfig {
   integrations: { turnstileSiteKey: string; calLink: string; cfAnalyticsToken: string; ga4Id: string };
   /** Optional site-wide notice at the top of every page. */
   announcement: { enabled: boolean; text: string; linkLabel: string; url: string; tone: "info" | "success" | "warning" };
+  /** Search targets: the topics the business wants to be found for. Published as the organisation's `knowsAbout` structured data. */
+  seo: { targets: string[] };
   partners: { mode: "tba" | "show"; items: Partner[] };
   content: {
     hidden: string[];
@@ -72,6 +74,7 @@ export const DEFAULT_CONFIG: SiteConfig = {
   social: {},
   integrations: { turnstileSiteKey: "", calLink: "", cfAnalyticsToken: "", ga4Id: "" },
   announcement: { enabled: false, text: "", linkLabel: "", url: "", tone: "info" },
+  seo: { targets: [] },
   partners: { mode: "tba", items: [] },
   content: { hidden: [], overrides: {}, photos: {}, extraTeam: [] },
 };
@@ -187,6 +190,9 @@ export function sanitizeConfig(raw: unknown): { config: SiteConfig; issues: Issu
   out.announcement.tone = pick("announcement.tone", an.tone, ["info", "success", "warning"], "info");
   out.announcement.enabled = an.enabled === true && out.announcement.text.length > 0;
   if (an.enabled === true && !out.announcement.text) bad("announcement.text", "Write the message before switching the notice on");
+
+  const sq = obj(src.seo);
+  out.seo.targets = [...new Set((Array.isArray(sq.targets) ? sq.targets : []).map((t: unknown) => cleanText(t, 60)).filter((t: string) => t.length >= 3))].slice(0, 30) as string[];
 
   const p = obj(src.partners);
   out.partners.mode = pick("partners.mode", p.mode, ["tba", "show"], "tba");

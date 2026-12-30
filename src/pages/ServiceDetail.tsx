@@ -4,6 +4,7 @@ import { getService } from "@/data/services";
 import { getProduct } from "@/data/products";
 import { ENGAGEMENT_MODEL } from "@/data/projects";
 import { Seo } from "@/components/Seo";
+import { ShareBar } from "@/components/ShareBar";
 import { PageHeader } from "@/components/PageHeader";
 import { Icon } from "@/components/Icon";
 import { Reveal } from "@/components/Reveal";
@@ -135,6 +136,11 @@ export default function ServiceDetail() {
               </AccordionItem>
             ))}
           </Accordion>
+        </div>
+      </section>
+      <section className="border-t border-border py-6" aria-label="Share">
+        <div className="container-x">
+          <ShareBar path={`/services/${service.slug}`} title={service.title} />
         </div>
       </section>
       <CtaBand />

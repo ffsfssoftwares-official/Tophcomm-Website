@@ -182,7 +182,7 @@ check("the Worker /health reports only a boolean for mail, never a key or an add
   const carried = allBat.slice(allBat.indexOf("::MJS-BEGIN") + 11, allBat.indexOf("::MJS-END")).replace(/^\r?\n/, "").replace(/\r\n/g, "\n").replace(/\n$/, "");
   check("every launcher carries the newest Cloudflare setup script, so replacing only the .bat brings its fixes", carried === mjsSrc && allBat.indexOf("::MJS-BEGIN") < allBat.indexOf("::PS-BEGIN") && allBat.indexOf("::MJS-END") < allBat.indexOf("::PS-BEGIN"));
   check("the carried script comes after the batch file's exit, so cmd never runs it", allBat.indexOf("exit /b %RC%") < allBat.indexOf("::MJS-BEGIN"));
-  check("the engine syncs the carried setup script at the start of every run", /Sync-SelfScript\r?\n\s+if \(\$SetupAll\)/.test(ps) && /cloudflare-bootstrap\.mjs/.test(ps.slice(ps.indexOf("function Sync-SelfScript"), ps.indexOf("function Sync-SelfScript") + 2500)));
+  check("the engine syncs the carried setup script at the start of every run", /Sync-SelfScript\r?\n\s+if \(\$Growth\) \{ Invoke-Growth \} elseif \(\$SetupAll\)/.test(ps) && /cloudflare-bootstrap\.mjs/.test(ps.slice(ps.indexOf("function Sync-SelfScript"), ps.indexOf("function Sync-SelfScript") + 2500)));
   {
     const kvfn = ps.slice(ps.indexOf("function Restore-KvViaWrangler"), ps.indexOf("function Restore-WorkerToml"));
     check("both wrangler.toml restores use the restore-only mode (no zone, DNS, email or Turnstile calls)", (ps.match(/'--restore-only','--write-wrangler'/g) || []).length === 2);
@@ -206,7 +206,21 @@ check("the Worker /health reports only a boolean for mail, never a key or an add
     check("the console gate check does not follow redirects and accepts only 302, 401 or 403 (never 200)", /MaximumRedirection 0/.test(chk) && /@\(302,401,403\) -contains \$gcode/.test(chk) && !/@\(401,403,302,200\)/.test(chk));
     check("the closing list reads form mail from /health and no longer asks for a Resend key", /\$hm\.Json\.mail -eq \$true/.test(chk) && !/Resend key not set/.test(chk) && /FIX-FORM\.bat \(it needs no key\)/.test(chk));
   }
-  check("AddAi keeps a safety copy of wrangler.toml before patching it, and git ignores it", fn.indexOf("wrangler.toml") > 0 && /toml \+ '\.bak'/.test(fn) && /'wrangler\.toml\.bak'/.test(ps));
+  {
+  const gr = ps.slice(ps.indexOf("function Invoke-Growth"), ps.indexOf("function Invoke-SetupAll"));
+  const gv = ps.slice(ps.indexOf("function Add-GoogleVerification"), ps.indexOf("function Test-GrowthLive"));
+  const gl = ps.slice(ps.indexOf("function Test-GrowthLive"), ps.indexOf("function Invoke-Growth"));
+  check("Growth: -Growth switch exists and dispatches to Invoke-Growth", /\[switch\]\$Growth/.test(ps) && /if \(\$Growth\) \{ Invoke-Growth \}/.test(ps));
+  check("Growth: the Worker is deployed (AddAi chain) before the site is published", gr.indexOf("Invoke-AddAi -Chain") > -1 && gr.indexOf("Invoke-AddAi -Chain") < gr.indexOf("Phase-Deploy"));
+  check("Growth: the Resend key is optional (Enter skips) and is set as a Worker secret, never printed", /Ensure-ResendKey\r?\n/.test(gr) && !/Ensure-ResendKey -Required/.test(gr) && /RESEND_API_KEY/.test(gr) && !/Write-(Host|Info|Ok|Bad|Warn2)[^\n]*ResendKey/.test(gr));
+  check("Growth: the domain is added to Resend before the secret is set", gr.indexOf("Phase-Email") > -1 && gr.indexOf("Phase-Email") < gr.indexOf("wrangler','secret','bulk'"));
+  check("Growth: Google TXT is optional, public, validated and idempotent", /\$RxGoogle/.test(ps) && /-Optional/.test(gv) && /already in DNS/.test(gv) && /type = 'TXT'/.test(gv) && /google-site-verification=/.test(gv));
+  check("Growth: the live check covers follow-ups, the unsubscribe route, the IndexNow key file and llms.txt", /followups -eq \$true/.test(gl) && /api\/unsub/.test(gl) && /26568ed0e6d41e9e6b6b30d5edc7f38c/.test(gl) && /llms\.txt/.test(gl));
+  check("Growth: tells the owner nothing is emailed until Follow-ups is switched on", /Nothing is emailed to visitors until YOU switch Follow-ups on/.test(gr));
+  check("Growth: ends with the numbered next steps and runs the standard live checks", /Phase-Checks/.test(gr) && /docs\/SEO-PLAYBOOK\.md/.test(gr) && /docs\/SOCIAL-REPLIES\.md/.test(gr));
+  check("Growth: GROWTH-SETUP.bat is generated and carries the engine", readFileSync("GROWTH-SETUP.bat", "latin1").includes("function Invoke-Growth"));
+}
+check("AddAi keeps a safety copy of wrangler.toml before patching it, and git ignores it", fn.indexOf("wrangler.toml") > 0 && /toml \+ '\.bak'/.test(fn) && /'wrangler\.toml\.bak'/.test(ps));
   check("AddAi tells the owner the next step (GO-LIVE.bat -Only github,deploy)", /GO-LIVE\.bat -Only github,deploy/.test(fn));
   const cfg = ps.slice(ps.indexOf("function Update-WorkerInsightsConfig"), ps.indexOf("function Apply-InsightsBindings"));
   check("the toml patch is idempotent: each block is added only when missing, and the database id is corrected in place", /-notmatch '\(\?m\)\^\\\[ai\\\]'/.test(cfg) && /-notmatch '\(\?m\)\^\\\[\\\[d1_databases\\\]\\\]'/.test(cfg) && /-notmatch '\(\?m\)\^\\\[triggers\\\]'/.test(cfg) && /\.Replace\(\$t, \(/.test(cfg) && !/\[regex\]::Replace/.test(cfg));

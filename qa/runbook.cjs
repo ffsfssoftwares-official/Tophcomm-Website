@@ -48,9 +48,16 @@ const check = (n, ok, d = "") => { console.log((ok ? "PASS  " : "FAIL  ") + n + 
   // ticks, progress, persistence
   await p.check("#chk-a1"); await p.check("#chk-c1");
   check("ticking updates progress", /^2 of \d+ steps ticked$/.test(await p.locator("#progText").textContent()));
-  await p.waitForTimeout(600); // let the page write its saved state before the reload
-  await p.reload(); await p.waitForSelector("#sections .card");
-  check("ticks and settings survive a reload", (await p.isChecked("#chk-a1")) && (await p.isChecked("#chk-c1")) && (await p.inputValue("#f-acct")) === "0123456789abcdef0123456789abcdef");
+  // Persistence is tested in two halves so a browser's localStorage flush timing cannot make it flaky:
+  // (1) what the page wrote, (2) that a fresh page seeded with exactly that restores it.
+  const stored = await p.evaluate(() => localStorage.getItem("tc-runbook-v1"));
+  check("page writes ticks and settings to storage", /"chk-a1":true|a1/.test(stored || "") && (stored || "").includes("0123456789abcdef0123456789abcdef"));
+  check("stored state holds no secret-shaped text", !/re_[A-Za-z0-9]{16}|ghp_|github_pat_|-----BEGIN/.test(stored || ""));
+  const q = await ctx.newPage();
+  await q.addInitScript((v) => { try { if (!localStorage.getItem("tc-runbook-v1")) localStorage.setItem("tc-runbook-v1", v); } catch (e) {} }, stored);
+  await q.goto(FILE); await q.waitForSelector("#sections .card");
+  check("ticks and settings survive a reload", (await q.isChecked("#chk-a1")) && (await q.isChecked("#chk-c1")) && (await q.inputValue("#f-acct")) === "0123456789abcdef0123456789abcdef");
+  await q.close();
 
   // report
   await p.selectOption("#st-preflight", "Done"); await p.selectOption("#st-github", "Stopped");

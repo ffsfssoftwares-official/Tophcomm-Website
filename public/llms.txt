@@ -1,0 +1,19 @@
+# Tophcomm Systems | FS Softwares
+
+> Telecom infrastructure services and enterprise software, engineered end to end. Tophcomm Systems delivers network deployment and optimization, enterprise software development, ERP implementation, cybersecurity and compliance advisory, and project and program management. FS Softwares is the products division behind FS ERP and the FS product suite for construction and architecture firms.
+
+Based in the Philippines, working worldwide.
+
+## Main pages
+- [Services](https://tophcomm.systems/services/): what we deliver, with scope and FAQs
+- [Products](https://tophcomm.systems/products/): FS ERP, project costing, procurement, inventory, accounting, document control and reporting
+- [Solutions](https://tophcomm.systems/solutions/): by industry (construction and architecture, telecom and network, enterprise and SME, government and public sector)
+- [Insights](https://tophcomm.systems/insights/): practical guides and checklists
+- [About](https://tophcomm.systems/about/) and [Team](https://tophcomm.systems/team/)
+- [Contact and booking](https://tophcomm.systems/contact/): send a message, request a quote or book a call
+- [Security](https://tophcomm.systems/security/): how the site and our systems are protected
+
+## Contact
+- General: hello@tophcomm.systems
+- Sales: sales@tophcomm.systems
+- Security reports: security@tophcomm.systems (see /.well-known/security.txt)

@@ -257,7 +257,7 @@ const fullConfig = () => {
     await p.goto(BASE + "/console", { waitUntil: "networkidle" });
     await p.waitForSelector("text=Signed in as ffs.fssoftwares@gmail.com");
     const tabs = await p.locator('nav[aria-label="Console sections"] button').allInnerTexts();
-    check("console: all 12 modules are present", tabs.length === 12, tabs.join(","));
+    check("console: all 14 modules are present", tabs.length === 14, tabs.join(","));
     check("console: Publish is disabled until something changes", await p.getByRole("button", { name: "Publish" }).isDisabled());
 
     await nav(p, "Design studio").click();

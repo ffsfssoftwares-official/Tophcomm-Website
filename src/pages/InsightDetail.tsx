@@ -2,6 +2,7 @@ import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, Clock } from "lucide-react";
 import { INSIGHTS, getInsight } from "@/data/insights";
 import { Seo } from "@/components/Seo";
+import { ShareBar } from "@/components/ShareBar";
 import { PageHeader } from "@/components/PageHeader";
 import { InsightCard } from "@/components/cards/InsightCard";
 import { CtaBand } from "@/components/sections/CtaBand";
@@ -63,7 +64,8 @@ export default function InsightDetail() {
               </section>
             ))}
           </div>
-          <div className="mx-auto mt-14 max-w-3xl border-t border-border pt-8">
+          <div className="mx-auto mt-14 max-w-3xl space-y-5 border-t border-border pt-8">
+            <ShareBar path={`/insights/${post.slug}`} title={post.title} />
             <Link to="/insights" className="inline-flex items-center gap-2 text-sm font-medium uppercase tracking-widest text-primary">
               <ArrowLeft className="h-4 w-4" aria-hidden="true" /> All insights
             </Link>

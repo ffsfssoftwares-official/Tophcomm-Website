@@ -18,6 +18,7 @@ export const organizationLd = () => ({
   ...(SITE.phone ? { telephone: SITE.phone } : {}),
   ...(SITE.socials.length ? { sameAs: SITE.socials.map((s) => s.href) } : {}),
   areaServed: "Worldwide",
+  ...(SITE.knowsAbout.length ? { knowsAbout: SITE.knowsAbout } : {}),
   address: { "@type": "PostalAddress", addressCountry: "PH", ...(SITE.address ? { streetAddress: SITE.address } : {}) },
   department: {
     "@type": "Organization",

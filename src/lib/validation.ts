@@ -42,6 +42,7 @@ export const contactSchema = z.object({
   topic: z.enum(TOPICS, { error: "Choose a topic" }),
   message: text(10, 2000, "Message"),
   consent: z.literal(true, { error: "Please accept the privacy notice to continue" }),
+  followUps: z.boolean().optional(),
 });
 export type ContactValues = z.infer<typeof contactSchema>;
 
@@ -65,6 +66,7 @@ export const quoteContactSchema = z.object({
   company: text(0, 120, "Company").optional().or(z.literal("")),
   phone: phoneField,
   consent: z.literal(true, { error: "Please accept the privacy notice to continue" }),
+  followUps: z.boolean().optional(),
 });
 
 export const quoteSchema = z.object({
