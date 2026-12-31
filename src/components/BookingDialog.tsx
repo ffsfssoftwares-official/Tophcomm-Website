@@ -20,6 +20,9 @@ export function BookingDialog() {
   const base = `https://cal.com/${ENV.calLink.replace(/^\/+/, "")}`;
   const embedSrc = `${base}?embed=true&theme=dark&layout=month_view`;
   const contentRef = useRef<HTMLDivElement | null>(null);
+  // Cal.com is a third party: it sees the visitor's IP address as soon as the frame loads, so it loads only after a click.
+  const [calLoaded, setCalLoaded] = useState(false);
+  useEffect(() => { if (!bookingOpen) setCalLoaded(false); }, [bookingOpen]);
 
   return (
     <Dialog open={bookingOpen} onOpenChange={setBookingOpen}>
@@ -44,7 +47,16 @@ export function BookingDialog() {
         {configured ? (
           <>
             <div className="h-[70vh] min-h-[420px] w-full overflow-hidden bg-muted/30">
-              {bookingOpen && (
+              {bookingOpen && !calLoaded && (
+                <div className="flex h-full flex-col items-center justify-center gap-4 px-6 text-center" data-testid="cal-gate">
+                  <p className="max-w-md text-sm font-light text-muted-foreground">The calendar is provided by Cal.com, a third party. Loading it shares your IP address with Cal.com, and Cal.com may set its own cookies. Nothing loads until you choose.</p>
+                  <div className="flex flex-wrap justify-center gap-3">
+                    <Button type="button" onClick={() => setCalLoaded(true)}>Load calendar</Button>
+                    <Button asChild variant="outline"><Link to="/contact" onClick={() => setBookingOpen(false)}>Send a message instead</Link></Button>
+                  </div>
+                </div>
+              )}
+              {bookingOpen && calLoaded && (
                 <iframe
                   title="Book a call with Tophcomm Systems"
                   src={embedSrc}

@@ -177,6 +177,7 @@ check("the Worker /health reports only a boolean for mail, never a key or an add
   check("the HTTP helper reads the body of 4xx answers (Windows PowerShell 5.1 throws on them)", /ErrorDetails/.test(ps.slice(ps.indexOf("function Invoke-Http"), ps.indexOf("function Test-AiLive"))));
   const bk = ps.slice(ps.indexOf("function Test-BookingLive"), ps.indexOf("function Invoke-AddAi"));
   check("the live booking test reads the slot list, reports free times, and explains off, empty and old-Worker cases", /api\/booking\/slots/.test(bk) && /free times/.test(bk) && /switched off/.test(bk) && /no free times/.test(bk) && /SETUP-ALL\.bat/.test(bk));
+  check("live checks probe the guided questions endpoint and the two new legal pages", /api\/chat\/flow/.test(ps) && /\$SiteBase\/refunds/.test(ps) && /\$SiteBase\/accessibility/.test(ps));
   check("AddAi and the live checks both test the booking calendar", /\[void\]\(Test-BookingLive\)/.test(fn) && /Booking calendar answers/.test(ps));
   const mjsSrc = readFileSync("scripts/cloudflare-bootstrap.mjs", "utf8").replace(/\r\n/g, "\n").replace(/\n$/, "");
   const carried = allBat.slice(allBat.indexOf("::MJS-BEGIN") + 11, allBat.indexOf("::MJS-END")).replace(/^\r?\n/, "").replace(/\r\n/g, "\n").replace(/\n$/, "");

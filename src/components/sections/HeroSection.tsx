@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { SITE, SPLINE_SCENE_URL } from "@/config";
 import { useUI } from "@/context/UIContext";
 import { getConfig } from "@/lib/site-config";
+import { getPrefs } from "@/lib/prefs";
 
 // Lazy-loaded so the 3D runtime never blocks first paint.
 const Spline = lazy(() => import("@splinetool/react-spline"));
@@ -62,7 +63,11 @@ export function HeroSection() {
   const appRef = useRef<SplineApp | null>(null);
 
   useEffect(() => {
-    setRender3D(canRender3D());
+    // A visitor can turn the 3D scene off in Privacy choices; then the still picture stays and Spline is never contacted.
+    const sync = () => setRender3D(canRender3D() && getPrefs().scene);
+    sync();
+    window.addEventListener("tophcomm-prefs", sync);
+    return () => window.removeEventListener("tophcomm-prefs", sync);
   }, []);
 
   // Pause the 3D render loop when the hero is off-screen or the tab is hidden.

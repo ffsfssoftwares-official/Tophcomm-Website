@@ -30,6 +30,8 @@ const STATIC: RouteMeta[] = [
   { path: "/privacy", title: "Privacy policy", description: "How Tophcomm Systems and FS Softwares collect, use, store and protect personal data, aligned with the Philippine Data Privacy Act (RA 10173) and GDPR principles." },
   { path: "/terms", title: "Terms of use", description: "Terms governing the use of the Tophcomm Systems and FS Softwares website." },
   { path: "/cookies", title: "Cookie notice", description: "Tophcomm Systems uses no advertising or tracking cookies. This notice explains the limited browser storage the site uses." },
+  { path: "/refunds", title: "Refund policy", description: "How refunds, cancellations and credits work for Tophcomm Systems services and FS Softwares products." },
+  { path: "/accessibility", title: "Accessibility statement", description: "Our commitment to an accessible website: the WCAG 2.2 AA target, what we do to meet it, known limits and how to tell us about a problem." },
 ];
 
 export function routeMetas(): RouteMeta[] {

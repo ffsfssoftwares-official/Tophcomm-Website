@@ -16,7 +16,9 @@
   <url><loc>https://tophcomm.systems/security</loc><lastmod>2026-12-15</lastmod><priority>0.8</priority></url>
   <url><loc>https://tophcomm.systems/privacy</loc><lastmod>2026-12-15</lastmod><priority>0.8</priority></url>
   <url><loc>https://tophcomm.systems/terms</loc><lastmod>2026-12-15</lastmod><priority>0.8</priority></url>
-  <url><loc>https://tophcomm.systems/cookies</loc><lastmod>2026-12-15</lastmod><priority>0.8</priority></url>
+  <url><loc>https://tophcomm.systems/cookies</loc><lastmod>2026-12-31</lastmod><priority>0.8</priority></url>
+  <url><loc>https://tophcomm.systems/refunds</loc><lastmod>2026-12-31</lastmod><priority>0.6</priority></url>
+  <url><loc>https://tophcomm.systems/accessibility</loc><lastmod>2026-12-31</lastmod><priority>0.6</priority></url>
   <url><loc>https://tophcomm.systems/services/telecom-infrastructure-services</loc><lastmod>2026-12-15</lastmod><priority>0.6</priority></url>
   <url><loc>https://tophcomm.systems/services/network-deployment-optimization</loc><lastmod>2026-12-15</lastmod><priority>0.6</priority></url>
   <url><loc>https://tophcomm.systems/services/enterprise-software-development</loc><lastmod>2026-12-15</lastmod><priority>0.6</priority></url>

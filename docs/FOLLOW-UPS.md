@@ -14,6 +14,8 @@ Every follow-up email carries an unsubscribe link and the one-click unsubscribe 
 
 ## Reply rules: set the auto-reply for any time
 
+The opening hours and away notices set here also choose the **closed wording of the chat's guided questions** (Console > AI employee > Guided questions), so the website chat and the email reply never disagree about whether you are open.
+
 Console > Follow-ups > **Reply rules** lets you choose different wording for the instant reply and change it whenever you like. There is no publish step: Save and the next enquiry uses it.
 
 | Rule | Use it for | You set |

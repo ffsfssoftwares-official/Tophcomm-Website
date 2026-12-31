@@ -6,6 +6,7 @@ import { SearchDialog } from "@/components/SearchDialog";
 import { BookingDialog } from "@/components/BookingDialog";
 import { CompareBar } from "@/components/CompareBar";
 import { ConsentBanner } from "@/components/ConsentBanner";
+import { PrivacyChoices } from "@/components/PrivacyChoices";
 import { AnnouncementBar } from "@/components/AnnouncementBar";
 import { DesignSwitcher } from "@/components/DesignSwitcher";
 import { RatingsTab } from "@/components/RatingsTab";
@@ -87,6 +88,7 @@ export function Layout() {
       <BookingDialog />
       <CompareBar />
       <ConsentBanner />
+      <PrivacyChoices />
       <DesignSwitcher />
       <RatingsTab />
       <ScrollManager />

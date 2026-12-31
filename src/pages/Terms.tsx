@@ -7,7 +7,7 @@ export default function Terms() {
     <LegalLayout
       title="Terms of use"
       path="/terms"
-      updated="15 December 2026"
+      updated="31 December 2026"
       description="Terms governing the use of the Tophcomm Systems and FS Softwares website."
     >
       <h2>1. Acceptance</h2>
@@ -48,7 +48,12 @@ export default function Terms() {
       <h2>8. Governing law</h2>
       <p>These terms are governed by the laws of the {SITE.country}, subject to any mandatory consumer protections that apply to you.</p>
 
-      <h2>9. Contact</h2>
+      <h2>9. Refunds and accessibility</h2>
+      <p>
+        Refunds and cancellations are explained in our <Link to="/refunds">refund policy</Link>. Our <Link to="/accessibility">accessibility statement</Link> describes how we make the site usable for everyone.
+      </p>
+
+      <h2>10. Contact</h2>
       <p>
         Questions about these terms: <a href={`mailto:${SITE.emails.hello}`}>{SITE.emails.hello}</a>.
       </p>

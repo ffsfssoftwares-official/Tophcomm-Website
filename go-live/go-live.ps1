@@ -1317,6 +1317,9 @@ function Phase-Checks {
   [void](Test-Url 'Security headers present' "$SiteBase/" @(200) { param($b, $h) ($h -ne $null) -and (("$($h['Content-Security-Policy'])$($h['Content-Security-Policy-Report-Only'])") -ne '') -and ("$($h['X-Content-Type-Options'])" -eq 'nosniff') } -WarnOnly)
   [void](Test-Url 'Forms Worker answers' "$FormsBase/api/config" @(200) { param($b) $b -match 'version' })
   [void](Test-Url 'Booking calendar answers' "$FormsBase/api/booking/slots" @(200) { param($b) $b -match '"ok":\s*true' } -WarnOnly)
+  [void](Test-Url 'Chat guided questions answer' "$FormsBase/api/chat/flow" @(200) { param($b) $b -match '"ok":\s*true' } -WarnOnly)
+  [void](Test-Url 'Refund policy page' "$SiteBase/refunds" @(200) { param($b) $b -match '(?i)refund' } -WarnOnly)
+  [void](Test-Url 'Accessibility statement page' "$SiteBase/accessibility" @(200) { param($b) $b -match '(?i)accessib' } -WarnOnly)
   # The console API must refuse a request with no sign-in. Redirects are NOT followed: Access answers 302 to its login page and the Worker
   # answers 401 itself. A followed redirect ends as HTTP 200 (the login page), which proves less, so 200 is not accepted here.
   $gcode = 0; $gtxt = ''

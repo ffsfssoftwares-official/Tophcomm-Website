@@ -21,6 +21,7 @@ import { handleAnalyticsAdmin, handleAnalyticsPublic } from "./analytics";
 import { handleChatAdmin, handleChatPublic } from "./chat";
 import { handleBookingAdmin, handleBookingPublic } from "./booking";
 import { handleFollowAdmin, handleFollowPublic } from "./followups";
+import { handleFlowAdmin, handleFlowPublic } from "./flow";
 import { handleGrowthAdmin } from "./growth";
 import type { InsightsEnv } from "./insights-env";
 import { DEFAULT_CONFIG, cleanText, sanitizeConfig, type SiteConfig } from "../../../shared/site-config";
@@ -122,6 +123,8 @@ export async function handleApi(request: Request, env: ApiEnv, ctx?: { waitUntil
   if (reviews) return reviews;
   const analytics = await handleAnalyticsPublic(request, url, env);
   if (analytics) return analytics;
+  const flow = await handleFlowPublic(request, url, env);
+  if (flow) return flow;
   const chat = await handleChatPublic(request, url, env);
   if (chat) return chat;
   const booking = await handleBookingPublic(request, url, env, ctx);
@@ -243,6 +246,8 @@ export async function handleApi(request: Request, env: ApiEnv, ctx?: { waitUntil
   if (analyticsAdmin) return analyticsAdmin;
   const chatAdmin = await handleChatAdmin(request, url, env, me, cors);
   if (chatAdmin) return chatAdmin;
+  const flowAdmin = await handleFlowAdmin(request, url, env, me, cors);
+  if (flowAdmin) return flowAdmin;
   const bookingAdmin = await handleBookingAdmin(request, url, env, me, cors);
   if (bookingAdmin) return bookingAdmin;
   const followAdmin = await handleFollowAdmin(request, url, env, me, cors);

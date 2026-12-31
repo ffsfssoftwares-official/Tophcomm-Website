@@ -135,6 +135,8 @@ const bookSchema = z.object({
   email: z.string().trim().max(120).regex(/^[^\s@<>"']{1,64}@[a-z0-9.-]{1,200}\.[a-z]{2,24}$/i),
   topic: z.string().trim().max(60).optional().default(""),
   notes: z.string().trim().max(1000).optional().default(""),
+  // The site always sends true. Optional so a browser still running an older cached copy keeps working; an explicit false is refused.
+  consent: z.literal(true).optional(),
   followUps: z.boolean().optional().default(false),
   turnstileToken: z.string().max(4096).optional().default(""),
   startedAt: z.number().int(),

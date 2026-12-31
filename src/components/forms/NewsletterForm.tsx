@@ -1,4 +1,5 @@
 import { useRef, useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
 import { ArrowRight, CheckCircle2 } from "lucide-react";
 import { Input } from "@/components/ui/form-controls";
 import { Button } from "@/components/ui/button";
@@ -78,7 +79,10 @@ export function NewsletterForm({ active }: { active: boolean }) {
           {message}
         </p>
       )}
-      <p className="mt-2 text-[11px] font-light text-muted-foreground">Occasional insights. Unsubscribe anytime. No tracking cookies.</p>
+      <p className="mt-2 text-[11px] font-light text-muted-foreground">
+        By subscribing you agree to receive occasional emails, as described in our{" "}
+        <Link to="/privacy#only-needed" className="underline underline-offset-2 hover:text-foreground">privacy policy</Link>. Unsubscribe anytime. No tracking cookies.
+      </p>
     </form>
   );
 }

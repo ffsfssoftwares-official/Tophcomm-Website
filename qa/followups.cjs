@@ -84,7 +84,7 @@ const wait = (p, ms = 600) => p.waitForTimeout(ms);
     await p.getByTestId("booking-slot").first().click(); await wait(p, 300);
     const box = p.getByLabel(OPT);
     check("booking: the follow-up box is in the dialog and unticked", (await box.count()) === 1 && !(await box.isChecked()));
-    await p.getByLabel("Your name").fill("Eva Tan"); await p.getByLabel("Email", { exact: true }).fill("eva@example.com"); await box.check(); await wait(p, 300);
+    await p.getByLabel("Your name").fill("Eva Tan"); await p.getByLabel("Email", { exact: true }).fill("eva@example.com"); await box.check(); await p.getByTestId("booking-consent").check(); await wait(p, 300);
     await p.getByRole("button", { name: "Book this time" }).click(); await wait(p, 800);
     check("booking: ticking the box sends followUps true with the booking", st.books.length === 1 && st.books[0].followUps === true);
     await ctx.close();

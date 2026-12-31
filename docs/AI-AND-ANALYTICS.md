@@ -70,6 +70,20 @@ Per session 40 messages, per visitor 30 an hour, site-wide 400 a day (all editab
 | Counts look low | Visitors with Do Not Track or Global Privacy Control are not counted, and each day's visitors are counted separately. |
 | `d1 create` fails | Check the Cloudflare account has D1 enabled (free). Run the launcher again, it reuses an existing database. |
 
+## Toph's face and the guided questions
+
+**The avatar.** A small 3D robot head sits on the "Ask Toph" button, in the chat header and large on the welcome screen. It floats, blinks, turns its head and eyes toward the pointer or a finger, scans while Toph is thinking and moves its mouth while Toph answers. It is built from CSS, so it adds no download. With "reduce motion" on a device it is shown still. Screen readers skip it.
+
+**The guided questions.** Console > AI employee > **Guided questions** edits the buttons Toph shows first. Each question has up to 6 buttons (8 questions in all). A button can:
+- show a ready answer (page paths such as `/services` become links);
+- show a different answer when you are closed, using the same away notice and after-hours rule as Follow-ups. Write `{{nextOpen}}` for the next opening time or `{{backOn}}` for the end of an away notice;
+- jump to another question;
+- hand the visitor to the team: it opens the message form in the chat and a link to the contact form with the **topic already chosen**.
+
+That topic is one of the form's six topics, the same ones the **Topic reply** rules in Follow-ups match on, so what the visitor reads in the chat and the email they get afterwards agree. Changes appear on the site within a minute. Button presses never reach the AI and are never counted as AI answers. If the questions are off or the Worker cannot be reached, Toph shows its normal starter questions.
+
+Limits enforced on the server: 8 questions, 6 buttons each, 200 characters for a question, 60 for a button label, 700 for an answer. Control characters are stripped and text is never rendered as HTML.
+
 ## Not verified here
 
 The launcher, the D1 and Workers AI calls and the Wrangler menus were tested only against local fakes and by structure. The first real chat and the first real visit are the live proof.

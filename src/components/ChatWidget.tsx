@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { Loader2, MessageCircle, Send, UserRound, X } from "lucide-react";
+import { ExternalLink, Loader2, RotateCcw, Send, UserRound, X } from "lucide-react";
 import { ENV, SITE } from "@/config";
 import { Button } from "@/components/ui/button";
 import { track } from "@/lib/track";
 import type { ChatFeature } from "@/lib/features";
+import { loadFlow, type Flow, type FlowOption } from "@/lib/flow";
+import { TophAvatar, type AvatarState } from "@/components/TophAvatar";
 
-interface Msg { role: "user" | "assistant"; content: string; handoff?: boolean }
+interface Msg { role: "user" | "assistant"; content: string; handoff?: boolean; local?: boolean; topic?: string }
 
 const PAGE = /(?:https?:\/\/(?:www\.)?tophcomm\.systems)?(\/(?:services|products|solutions|insights|projects|about|team|contact|reviews|get-quote|downloads)(?:\/[a-z0-9-]+)?)/gi;
 const MAIL = /[a-z0-9._-]+@tophcomm\.systems/gi;
@@ -62,8 +64,24 @@ export default function ChatWidget({ config }: { config: ChatFeature }) {
   const logRef = useRef<HTMLDivElement>(null);
   const launcherRef = useRef<HTMLButtonElement>(null);
   const opened = useRef(false);
+  const [flow, setFlow] = useState<Flow | null>(null);
+  const [pendingQ, setPendingQ] = useState<string | null>(null);
+  const [talking, setTalking] = useState(false);
+  const flowLoaded = useRef(false);
 
   useEffect(() => { if (open) inputRef.current?.focus(); }, [open]);
+  // The guided questions are fetched once, the first time the panel opens, so they cost nothing for visitors who never chat.
+  useEffect(() => {
+    if (!open || flowLoaded.current) return;
+    flowLoaded.current = true;
+    void loadFlow().then((f) => { if (f) { setFlow(f); setPendingQ(f.questions[0].id); } });
+  }, [open]);
+  // Toph "talks" for a moment after each answer.
+  useEffect(() => {
+    if (!talking) return;
+    const t = window.setTimeout(() => setTalking(false), 2200);
+    return () => window.clearTimeout(t);
+  }, [talking, msgs.length]);
   useEffect(() => { logRef.current?.scrollTo({ top: logRef.current.scrollHeight }); }, [msgs, busy, leadOpen, leadState]);
 
   const returnFocus = useRef(false);
@@ -96,15 +114,16 @@ export default function ChatWidget({ config }: { config: ChatFeature }) {
     if (!content || busy) return;
     setNote(""); setText("");
     const history: Msg[] = [...msgs, { role: "user", content }];
-    setMsgs(history); setBusy(true);
+    setMsgs(history); setBusy(true); setPendingQ(null);
     try {
       if (!(await getToken())) return;
-      const turns = history.slice(-10).map(({ role, content: c }) => ({ role, content: c }));
+      const turns = history.filter((m) => !m.local).slice(-10).map(({ role, content: c }) => ({ role, content: c }));
       let r = await post("/api/chat", { token: token.current, messages: turns });
       if (r.status === 401 && (await getToken(true))) r = await post("/api/chat", { token: token.current, messages: turns });
       if (r.status === 200 && r.json?.ok) {
         const handoff = r.json.handoff === true;
         setMsgs((m) => [...m, { role: "assistant", content: String(r.json.reply ?? ""), handoff }]);
+        setTalking(true);
         track("chat_message");
         if (handoff) track("chat_handoff_offered");
       } else if (r.status === 429) {
@@ -116,12 +135,26 @@ export default function ChatWidget({ config }: { config: ChatFeature }) {
     } finally { setBusy(false); }
   };
 
+  const pick = (o: FlowOption) => {
+    if (busy) return;
+    track("chat_flow");
+    setNote("");
+    const answer: Msg = { role: "assistant", content: o.answer || (o.handoff ? "Happy to connect you with the team." : "Here you go."), handoff: o.handoff, local: true, topic: o.topic };
+    setMsgs((m) => [...m, { role: "user", content: o.label, local: true }, answer]);
+    setTalking(true);
+    if (o.handoff) setLeadOpen(true);
+    setPendingQ(o.next && flow?.questions.some((q) => q.id === o.next) ? o.next : null);
+  };
+  const restart = () => { if (flow) setPendingQ(flow.questions[0].id); };
+  const question = flow && pendingQ ? flow.questions.find((q) => q.id === pendingQ) ?? null : null;
+  const avatarState: AvatarState = busy ? "thinking" : talking ? "talking" : "idle";
+
   const submitLead = async (e: FormEvent) => {
     e.preventDefault();
     if (leadState === "sending") return;
     setLeadState("sending");
     if (!(await getToken())) { setLeadState("error"); return; }
-    const turns = msgs.slice(-10).map(({ role, content }) => ({ role, content }));
+    const turns = msgs.filter((m) => !m.local).slice(-10).map(({ role, content }) => ({ role, content }));
     let r = await post("/api/chat/lead", { token: token.current, name: lead.name, email: lead.email, message: lead.message, shareChat: lead.share, messages: lead.share ? turns : [], website: lead.website });
     if (r.status === 401 && (await getToken(true))) r = await post("/api/chat/lead", { token: token.current, name: lead.name, email: lead.email, message: lead.message, shareChat: lead.share, messages: lead.share ? turns : [], website: lead.website });
     if (r.status === 200 && r.json?.ok) { setLeadState("sent"); track("chat_lead"); } else setLeadState("error");
@@ -141,7 +174,7 @@ export default function ChatWidget({ config }: { config: ChatFeature }) {
           data-testid="chat-launcher"
           className="fixed bottom-24 right-4 z-[45] flex items-center gap-2 rounded-full border border-border bg-foreground px-4 py-3 text-sm font-medium text-background shadow-xl transition-transform hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring print:hidden sm:bottom-4"
         >
-          <MessageCircle className="h-4 w-4" aria-hidden="true" />
+          <TophAvatar size="sm" />
           Ask {config.name}
         </button>
       )}
@@ -154,9 +187,12 @@ export default function ChatWidget({ config }: { config: ChatFeature }) {
           className="fixed bottom-4 right-4 z-[62] flex h-[min(34rem,calc(100dvh-2rem))] w-[min(24rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-border bg-card text-foreground shadow-2xl print:hidden"
         >
           <header className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
-            <div>
-              <h2 className="text-sm font-semibold">{config.name}</h2>
-              <p className="text-xs font-light text-muted-foreground">AI assistant for {SITE.name}</p>
+            <div className="flex items-center gap-3">
+              <TophAvatar size="md" state={avatarState} />
+              <div>
+                <h2 className="text-sm font-semibold">{config.name}</h2>
+                <p className="text-xs font-light text-muted-foreground">{flow?.closed ? "Team offline, I can still help" : `AI assistant for ${SITE.name}`}</p>
+              </div>
             </div>
             <div className="flex items-center gap-1">
               <Button type="button" variant="ghost" size="sm" onClick={() => setLeadOpen((v) => !v)} aria-expanded={leadOpen} data-testid="chat-person">
@@ -167,8 +203,11 @@ export default function ChatWidget({ config }: { config: ChatFeature }) {
           </header>
 
           <div ref={logRef} role="log" aria-live="polite" aria-label="Conversation" className="flex-1 space-y-3 overflow-y-auto px-4 py-3 text-sm">
-            <div className="max-w-[90%] rounded-xl bg-secondary px-3 py-2"><Rich text={config.greeting || `Hi, I'm ${config.name}. How can I help?`} /></div>
-            {msgs.length === 0 && config.prompts.length > 0 && (
+            {msgs.length === 0 && (
+              <div className="flex justify-center py-1" data-testid="chat-hero"><TophAvatar size="lg" state={avatarState} /></div>
+            )}
+            <div className="max-w-[90%] rounded-xl bg-secondary px-3 py-2"><Rich text={config.greeting || `Hi, I'm ${config.name}. How can I help?`} />{flow?.intro && msgs.length === 0 && <p className="mt-2 text-xs font-light text-muted-foreground">{flow.intro}</p>}</div>
+            {msgs.length === 0 && !flow && config.prompts.length > 0 && (
               <div className="flex flex-wrap gap-2" aria-label="Suggested questions">
                 {config.prompts.map((p) => (
                   <button key={p} type="button" onClick={() => void ask(p)} className="rounded-full border border-border px-3 py-1.5 text-left text-xs hover:bg-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">{p}</button>
@@ -181,8 +220,28 @@ export default function ChatWidget({ config }: { config: ChatFeature }) {
                 {m.handoff && !leadOpen && leadState !== "sent" && (
                   <Button type="button" size="sm" variant="outline" className="mt-2" onClick={() => setLeadOpen(true)}>Send the team a message</Button>
                 )}
+                {m.local && m.handoff && m.topic && (
+                  <Button asChild size="sm" variant="ghost" className="mt-2">
+                    <Link to={`/contact?topic=${encodeURIComponent(m.topic)}`} onClick={close}>Open the contact form <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" /></Link>
+                  </Button>
+                )}
               </div>
             ))}
+            {question && !busy && (
+              <div className="space-y-2" data-testid="chat-flow">
+                <div className="max-w-[90%] rounded-xl bg-secondary px-3 py-2">{question.text}</div>
+                <div className="flex flex-wrap gap-2" role="group" aria-label={question.text}>
+                  {question.options.map((o) => (
+                    <button key={o.id} type="button" onClick={() => pick(o)} data-testid="chat-flow-option" className="rounded-full border border-border px-3 py-1.5 text-left text-xs hover:bg-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">{o.label}</button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {flow && !question && !busy && msgs.some((m) => m.local) && (
+              <button type="button" onClick={restart} data-testid="chat-flow-restart" className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-xs hover:bg-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" /> Ask something else
+              </button>
+            )}
             {busy && <p role="status" className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> {config.name} is typing</p>}
             {note && <p role="alert" className="rounded-md border border-border bg-background px-3 py-2 text-xs text-muted-foreground">{note}</p>}
 

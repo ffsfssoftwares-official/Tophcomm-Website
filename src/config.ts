@@ -111,6 +111,8 @@ export const FOOTER_GROUPS = [
       { label: "Privacy", to: "/privacy" },
       { label: "Terms", to: "/terms" },
       { label: "Cookies", to: "/cookies" },
+      { label: "Refunds", to: "/refunds" },
+      { label: "Accessibility", to: "/accessibility" },
     ],
   },
 ] as const;

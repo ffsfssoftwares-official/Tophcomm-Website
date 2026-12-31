@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { CalendarPlus, CheckCircle2, Loader2 } from "lucide-react";
 import { ENV, SITE } from "@/config";
 import { track } from "@/lib/track";
@@ -35,6 +36,7 @@ export function BookingScheduler({ onClose }: { onClose?: () => void }) {
   const [name, setName] = useState(""); const [email, setEmail] = useState(""); const [topic, setTopic] = useState(TOPICS[0]); const [notes, setNotes] = useState("");
   const [honeypot, setHoneypot] = useState("");
   const [followUps, setFollowUps] = useState(false);
+  const [consent, setConsent] = useState(false);
   const [token, setToken] = useState("");
   const [armed, setArmed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -71,12 +73,13 @@ export function BookingScheduler({ onClose }: { onClose?: () => void }) {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!slot) { setError("Pick a time first."); return; }
+    if (!consent) { setError("Please tick the box to agree to the use of your details."); return; }
     if (!token) { setError("Please wait a moment for the spam check to finish, then press Book again."); return; }
     setBusy(true); setError("");
     try {
       const res = await fetch(`${ENV.formsEndpoint}/api/booking/book`, {
         method: "POST", mode: "cors", credentials: "omit", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ slot, name: sanitizeText(name, 80), email: email.trim(), topic, notes: sanitizeText(notes, 1000), followUps, turnstileToken: token, startedAt: startedAt.current, website: honeypot }),
+        body: JSON.stringify({ slot, name: sanitizeText(name, 80), email: email.trim(), topic, notes: sanitizeText(notes, 1000), consent: true, followUps, turnstileToken: token, startedAt: startedAt.current, website: honeypot }),
       });
       let j: Record<string, unknown> | null = null;
       try { j = await res.json(); } catch { /* no body */ }
@@ -157,6 +160,10 @@ export function BookingScheduler({ onClose }: { onClose?: () => void }) {
             <select className={`${field} mt-1`} value={topic} onChange={(e) => setTopic(e.target.value)}>{TOPICS.map((t) => <option key={t}>{t}</option>)}</select>
           </label>
           <label className="text-sm text-foreground sm:col-span-2">Anything we should know? (optional)<textarea className={`${field} mt-1 min-h-[80px]`} value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={1000} /></label>
+          <label className="flex cursor-pointer items-start gap-3 text-sm font-light text-muted-foreground sm:col-span-2">
+            <input type="checkbox" className="mt-1 h-4 w-4 shrink-0 accent-[hsl(var(--primary))]" checked={consent} onChange={(e) => setConsent(e.target.checked)} data-testid="booking-consent" />
+            <span>I agree to the use of my details to arrange this call, as described in the <Link to="/privacy" className="text-primary underline underline-offset-4">privacy policy</Link>.</span>
+          </label>
           <div className="sm:col-span-2"><FollowUpsOptIn checked={followUps} onChange={(e) => setFollowUps(e.target.checked)} /></div>
           <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden"><label>Website<input tabIndex={-1} autoComplete="off" value={honeypot} onChange={(e) => setHoneypot(e.target.value)} /></label></div>
         </div>
@@ -164,7 +171,7 @@ export function BookingScheduler({ onClose }: { onClose?: () => void }) {
       <Turnstile ref={ts} active={armed} onToken={setToken} />
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" disabled={busy || !slot || !name.trim() || !email.trim()}>{busy ? <Loader2 className="animate-spin" /> : null} Book this time</Button>
+        <Button type="submit" disabled={busy || !slot || !name.trim() || !email.trim() || !consent}>{busy ? <Loader2 className="animate-spin" /> : null} Book this time</Button>
         <p className="text-xs font-light text-muted-foreground">We use your details only to arrange this call.</p>
       </div>
     </form>

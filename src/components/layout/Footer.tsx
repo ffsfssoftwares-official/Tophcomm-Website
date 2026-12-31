@@ -117,6 +117,11 @@ export function Footer() {
                 Report a vulnerability
               </Link>
             </li>
+            <li>
+              <button type="button" onClick={() => window.dispatchEvent(new Event("tophcomm-open-privacy"))} className="transition-colors hover:text-foreground">
+                Privacy choices
+              </button>
+            </li>
             {analyticsOptional() && (
               <li>
                 <button type="button" onClick={() => window.dispatchEvent(new Event("tophcomm-open-consent"))} className="transition-colors hover:text-foreground">

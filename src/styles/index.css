@@ -443,3 +443,131 @@ html[data-radius="soft"] .glass-card {
 html[data-glow="off"] .glass-card::before {
   display: none;
 }
+
+/* ---------- Toph avatar: a small 3D robot head made of CSS. Sizes come from the font-size set by the component. ---------- */
+.toph-avatar {
+  --tx: 0;
+  --ty: 0;
+  position: relative;
+  display: inline-block;
+  width: 1em;
+  height: 1.12em;
+  perspective: 6em;
+  flex: none;
+  line-height: 0;
+}
+.toph-float {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+}
+.toph-avatar[data-motion="on"] .toph-float { animation: toph-float 4.2s ease-in-out infinite; }
+.toph-head {
+  position: absolute;
+  left: 0.08em;
+  right: 0.08em;
+  top: 0.16em;
+  bottom: 0.1em;
+  border-radius: 0.3em;
+  background:
+    radial-gradient(120% 90% at 30% 10%, hsl(var(--foreground) / 0.22), transparent 55%),
+    linear-gradient(160deg, hsl(var(--secondary)) 0%, hsl(var(--card)) 100%);
+  border: max(1px, 0.025em) solid hsl(var(--primary) / 0.55);
+  box-shadow: inset 0 -0.08em 0.14em hsl(var(--background) / 0.55), 0 0.04em 0.18em hsl(var(--primary) / 0.35);
+  transform-style: preserve-3d;
+  transform: rotateY(calc(var(--tx) * 24deg)) rotateX(calc(var(--ty) * -18deg));
+  transition: transform 160ms ease-out;
+}
+.toph-avatar[data-motion="off"] .toph-head { transform: none; transition: none; }
+.toph-face {
+  position: absolute;
+  inset: 0.1em 0.07em 0.08em;
+  border-radius: 0.22em;
+  background: hsl(var(--background) / 0.78);
+  transform: translateZ(0.07em);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.07em;
+}
+.toph-visor {
+  display: flex;
+  gap: 0.15em;
+  transform: translate(calc(var(--tx) * 0.05em), calc(var(--ty) * 0.035em));
+  transition: transform 120ms ease-out;
+}
+.toph-avatar[data-motion="off"] .toph-visor { transform: none; transition: none; }
+.toph-eye {
+  width: 0.1em;
+  height: 0.13em;
+  border-radius: 0.06em;
+  background: hsl(var(--primary));
+  box-shadow: 0 0 0.12em hsl(var(--primary) / 0.9);
+  transform-origin: center;
+}
+.toph-avatar[data-motion="on"] .toph-eye { animation: toph-blink 5s infinite; }
+.toph-mouth { display: flex; align-items: flex-end; gap: 0.025em; height: 0.07em; }
+.toph-mouth i { display: block; width: 0.03em; height: 0.02em; border-radius: 0.02em; background: hsl(var(--primary) / 0.8); }
+.toph-ear {
+  position: absolute;
+  top: 0.3em;
+  width: 0.06em;
+  height: 0.2em;
+  border-radius: 0.04em;
+  background: hsl(var(--primary) / 0.7);
+}
+.toph-ear-l { left: -0.07em; }
+.toph-ear-r { right: -0.07em; }
+.toph-antenna {
+  position: absolute;
+  left: 50%;
+  top: -0.17em;
+  width: max(1px, 0.025em);
+  height: 0.17em;
+  margin-left: -0.0125em;
+  background: hsl(var(--primary) / 0.7);
+}
+.toph-antenna i {
+  position: absolute;
+  left: 50%;
+  top: -0.06em;
+  width: 0.07em;
+  height: 0.07em;
+  margin-left: -0.035em;
+  border-radius: 50%;
+  background: hsl(var(--primary));
+  box-shadow: 0 0 0.1em hsl(var(--primary));
+}
+.toph-avatar[data-motion="on"] .toph-antenna i { animation: toph-pulse 2.4s ease-in-out infinite; }
+.toph-shadow {
+  position: absolute;
+  left: 22%;
+  right: 22%;
+  bottom: -0.02em;
+  height: 0.06em;
+  border-radius: 50%;
+  background: hsl(var(--foreground) / 0.2);
+  filter: blur(0.03em);
+}
+.toph-avatar[data-motion="on"] .toph-shadow { animation: toph-shadow 4.2s ease-in-out infinite; }
+
+/* thinking: the eyes scan side to side and the antenna beats faster */
+.toph-avatar[data-state="thinking"][data-motion="on"] .toph-visor { animation: toph-scan 1.1s ease-in-out infinite; }
+.toph-avatar[data-state="thinking"][data-motion="on"] .toph-antenna i { animation-duration: 0.7s; }
+/* talking: the mouth bars move */
+.toph-avatar[data-state="talking"][data-motion="on"] .toph-mouth i { animation: toph-talk 0.5s ease-in-out infinite; }
+.toph-avatar[data-state="talking"][data-motion="on"] .toph-mouth i:nth-child(2) { animation-delay: 0.08s; }
+.toph-avatar[data-state="talking"][data-motion="on"] .toph-mouth i:nth-child(3) { animation-delay: 0.16s; }
+.toph-avatar[data-state="talking"][data-motion="on"] .toph-mouth i:nth-child(4) { animation-delay: 0.24s; }
+.toph-avatar[data-state="talking"][data-motion="on"] .toph-mouth i:nth-child(5) { animation-delay: 0.32s; }
+/* without motion, thinking and talking are still told apart by the mouth */
+.toph-avatar[data-motion="off"][data-state="talking"] .toph-mouth i { height: 0.05em; }
+.toph-avatar[data-motion="off"][data-state="thinking"] .toph-mouth i { height: 0.01em; }
+
+@keyframes toph-float { 0%, 100% { transform: translateY(0) rotateZ(-1.5deg); } 50% { transform: translateY(-0.05em) rotateZ(1.5deg); } }
+@keyframes toph-shadow { 0%, 100% { transform: scaleX(1); opacity: 0.9; } 50% { transform: scaleX(0.78); opacity: 0.55; } }
+@keyframes toph-blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(0.08); } }
+@keyframes toph-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.55; transform: scale(0.8); } }
+@keyframes toph-scan { 0%, 100% { transform: translateX(-0.04em); } 50% { transform: translateX(0.04em); } }
+@keyframes toph-talk { 0%, 100% { height: 0.02em; } 50% { height: 0.07em; } }

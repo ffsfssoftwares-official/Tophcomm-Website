@@ -6,8 +6,10 @@
 import { ENV } from "@/config";
 import { privacySignal } from "@/lib/analytics";
 import { loadFeatures } from "@/lib/features";
+import { getPrefs } from "@/lib/prefs";
 
 let enabled = false;
+let featureOn = false; // the console switch
 let started = false;
 let latest = "";
 let current = "";
@@ -19,6 +21,7 @@ let maxScroll = 0;
 const inConsole = () => location.pathname.startsWith("/console");
 
 function send(payload: Record<string, unknown>): void {
+  if (!enabled) return; // also covers a visitor who opts out part-way through a visit
   try {
     const body = JSON.stringify({ ...payload, sw: window.innerWidth, l: navigator.language });
     const url = `${ENV.formsEndpoint}/api/collect`;
@@ -96,10 +99,12 @@ function install(): void {
 
 /** Call once. Safe to call again. */
 export function startTracking(): void {
-  if (started || privacySignal() || inConsole() || !ENV.formsEndpoint) return;
+  if (started || privacySignal() || inConsole() || !ENV.formsEndpoint || !getPrefs().analytics) return;
   started = true;
   void loadFeatures().then((f) => {
     if (!f.analytics) return;
+    featureOn = true;
+    if (!getPrefs().analytics) return;
     enabled = true;
     install();
     if (latest) pageView(latest);
@@ -111,4 +116,14 @@ export function trackRoute(path: string): void {
   if (path === latest) return;
   latest = path;
   if (enabled && !inConsole()) pageView(path);
+}
+
+// A visitor can switch counting off or on again at any time from Privacy choices in the footer.
+if (typeof window !== "undefined") {
+  window.addEventListener("tophcomm-prefs", () => {
+    if (!getPrefs().analytics) { enabled = false; return; }
+    if (privacySignal() || inConsole()) return;
+    if (!started) { startTracking(); return; }
+    if (featureOn && !enabled) { enabled = true; if (latest) pageView(latest); }
+  });
 }

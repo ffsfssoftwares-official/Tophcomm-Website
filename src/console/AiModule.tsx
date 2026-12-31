@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useConsole } from "./ctx";
 import { Card, Panel, SelectField, TextField, Toggle } from "./ui";
+import { FlowEditor } from "./FlowEditor";
 import { loadAi, saveAi, testAi, type AiSettings, type AiState } from "./insightsApi";
 
 const pad = (p: string[]) => [0, 1, 2, 3].map((i) => p[i] ?? "");
@@ -105,6 +106,8 @@ export function AiModule() {
           </div>
         )}
       </Card>
+
+      <FlowEditor />
 
       <Card>
         <h2 className="text-base font-semibold text-foreground">Privacy</h2>

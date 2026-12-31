@@ -6,7 +6,7 @@ export default function Cookies() {
     <LegalLayout
       title="Cookie notice"
       path="/cookies"
-      updated="15 December 2026"
+      updated="31 December 2026"
       description="Tophcomm Systems uses no advertising or tracking cookies. This notice explains the limited browser storage the site uses."
     >
       <h2>Summary</h2>
@@ -26,7 +26,13 @@ export default function Cookies() {
           <strong>Spam protection:</strong> Cloudflare Turnstile may set strictly necessary, short-lived data to distinguish people from bots when you use a form.
         </li>
         <li>
-          <strong>Booking:</strong> if you open the booking dialog, Cal.com loads and may set its own cookies. Their policy applies.
+          <strong>Your privacy choices:</strong> if you switch something off under <em>Privacy choices</em> in the footer (counting your visits, or the 3D scene), one small setting called <code>tophcomm-prefs</code> is saved in your browser so your choice is remembered. Nothing is saved while everything is left on.
+        </li>
+        <li>
+          <strong>Booking:</strong> if a Cal.com calendar is used, it loads only after you press <em>Load calendar</em>, and may then set its own cookies. Their policy applies.
+        </li>
+        <li>
+          <strong>3D scene:</strong> the home page scene is loaded from Spline, a third party that sees your IP address when it loads. You can turn it off under <em>Privacy choices</em>.
         </li>
       </ul>
 
@@ -43,7 +49,7 @@ export default function Cookies() {
       </p>
 
       <h2>Your choices</h2>
-      <p>You can clear site data and block cookies in your browser settings at any time. The site will continue to work, although some conveniences may reset.</p>
+      <p>Use <strong>Privacy choices</strong> in the footer to stop the counting of your visits or the 3D scene at any time. You can also clear site data and block cookies in your browser settings at any time. The site will continue to work, although some conveniences may reset.</p>
     </LegalLayout>
   );
 }

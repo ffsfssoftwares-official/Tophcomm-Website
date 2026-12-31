@@ -518,6 +518,8 @@ const fullConfig = () => {
     const { ctx } = await mk({ published: c }); const p = await ctx.newPage();
     await p.goto(BASE + "/", { waitUntil: "domcontentloaded" });
     await p.getByRole("button", { name: "Book a Call", exact: true }).click();
+    check("booking: with a Cal.com link, the dialog asks before loading Cal.com and nothing loads yet", (await p.getByTestId("cal-gate").count()) === 1 && (await p.locator('iframe[title^="Book a call"]').count()) === 0);
+    await p.getByRole("button", { name: "Load calendar" }).click();
     await p.waitForSelector('iframe[title^="Book a call"]', { timeout: 5000 });
     const src = await p.locator('iframe[title^="Book a call"]').getAttribute("src");
     check("booking: a console Cal.com link is embedded", (src || "").startsWith("https://cal.com/acme/intro?"), src);
