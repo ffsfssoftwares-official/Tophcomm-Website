@@ -1,0 +1,42 @@
+name = "tophcomm-forms"
+main = "src/index.ts"
+compatibility_date = "2024-11-01"
+workers_dev = false
+
+# Route the Worker to forms.tophcomm.systems (zone must be on Cloudflare).
+routes = [{ pattern = "forms.tophcomm.systems", custom_domain = true }]
+
+[vars]
+ALLOWED_ORIGINS = "https://tophcomm.systems,https://www.tophcomm.systems"
+MAIL_FROM = "forms@tophcomm.systems"
+# Comma-separated. The form mail goes to every address listed. Cloudflare Email Routing also forwards
+# sales@ to the Gmail inbox, so list a mailbox here OR rely on routing, not both, to avoid duplicate copies.
+MAIL_TO = "sales@tophcomm.systems"
+# Where the form mail is delivered. Sent through Cloudflare Email Routing (the MAIL binding below), which can only
+# deliver to an address already verified under Email > Email Routing > Destination addresses. No third-party key.
+NOTIFY_TO = "ffs.fssoftwares@gmail.com"
+MIN_FILL_MS = "3000"
+RATE_LIMIT_PER_HOUR = "5"
+
+# Admin console (Cloudflare Access). Leave empty until the Access application exists: the console then reports "not set up".
+#   ACCESS_TEAM_DOMAIN  your Zero Trust team name, e.g. "ffs.cloudflareaccess.com"
+#   ACCESS_AUD          the Application Audience (AUD) tag of the Access app that protects forms.tophcomm.systems/api/admin*
+#   ADMIN_EMAILS        comma-separated emails allowed to use the console
+ACCESS_TEAM_DOMAIN = ""
+ACCESS_AUD = ""
+ADMIN_EMAILS = "ffs.fssoftwares@gmail.com,fritz@tophcomm.systems"
+
+# Per-IP rate limiting + newsletter list storage.
+# Create once:  npx wrangler kv namespace create FORMS_KV   then paste the id below.
+[[kv_namespaces]]
+binding = "FORMS_KV"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"
+
+# Outbound mail through Cloudflare Email Routing (no API key). Needs Email Routing enabled on tophcomm.systems.
+[[send_email]]
+name = "MAIL"
+
+# SECRETS (never commit; set with `npx wrangler secret put <NAME>`):
+#   TURNSTILE_SECRET   Cloudflare Turnstile secret key
+#   RESEND_API_KEY     OPTIONAL. Only used as a fallback if Email Routing cannot send
+#   IP_HASH_SALT       random string used to hash IPs for rate limiting
