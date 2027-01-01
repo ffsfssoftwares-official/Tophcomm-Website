@@ -208,7 +208,10 @@ check("the Worker /health reports only a boolean for mail, never a key or an add
     {
       const ci = ps.slice(ps.indexOf("function Get-PrChecks"), ps.indexOf("function Invoke-Growth"));
       const wf = (f) => readFileSync(".github/workflows/" + f, "utf8");
-      check("FixCi: publishes first, then closes only single-package major bumps of the Windows tooling", ci.indexOf("Phase-GitHub") > 0 && ci.indexOf("Phase-GitHub") < ci.indexOf("'pr','close'") && /desktop-win\/\(electron\|electron-builder\|resedit\)-/.test(ci));
+      check("FixCi: publishes first, then closes major-version proposals but keeps security fixes", ci.indexOf("Phase-GitHub") > 0 && ci.indexOf("Phase-GitHub") < ci.indexOf("'pr','close'") && /Test-MajorBump \$title\) -and -not \$isSecurity/.test(ci) && /\[string\]\$lb\.name -eq 'security'/.test(ci) && /number,title,headRefName,labels/.test(ci));
+      check("Test-MajorBump reads 'from X to Y' and only a rising first number counts", /from v\?\(\\d\+\)\\S\* to v\?\(\\d\+\)/.test(ps) && /\[int64\]\$m\.Groups\[2\]\.Value -gt \[int64\]\$m\.Groups\[1\]\.Value/.test(ps));
+      check("the failing-run explanation reads the PR's current commit and prints the failing step and first error lines", /--commit/.test(ci) && /headRefOid/.test(ci) && /failing step:/.test(ci) && /Select-Object -First 12/.test(ci));
+      check("dependabot.yml proposes only grouped minor and patch updates in every folder", (() => { const y = readFileSync(".github/dependabot.yml", "utf8"); return (y.match(/package-ecosystem:/g) || []).length === 5 && (y.match(/version-update:semver-major/g) || []).length === 5 && (y.match(/minor-and-patch:/g) || []).length === 5; })());
       check("FixCi: asks Dependabot to recreate, waits at most 15 minutes, and saves the failing logs", /@dependabot recreate/.test(ci) && /AddMinutes\(15\)/.test(ci) && /--log-failed/.test(ci) && /ci-pr/.test(ci));
       check("FixCi: never prints or stores a secret, and ConvertFrom-Json results are enumerated with foreach", !/Read-Host|SecureString|\$script:CfToken|RESEND/.test(ci) && /foreach \(\$x in \$obj\)/.test(ci));
       check("FIX-CI.bat is generated and carries the engine and the FixCi switch", readFileSync("FIX-CI.bat", "latin1").includes("function Invoke-FixCi") && /\$h\['FixCi'\]=\$true/.test(readFileSync("FIX-CI.bat", "latin1")));

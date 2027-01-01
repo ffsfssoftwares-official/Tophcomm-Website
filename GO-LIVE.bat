@@ -2204,28 +2204,52 @@ function Get-PrChecks([string]$repoFull, [string]$num) {
   return $res
 }
 
+function Test-MajorBump([string]$title) {
+  # "Bump vite from 5.4.21 to 8.4.4 in ..." -> true when the first number goes up.
+  $m = [regex]::Match($title, 'from v?(\d+)\S* to v?(\d+)')
+  if (-not $m.Success) { return $false }
+  return ([int64]$m.Groups[2].Value -gt [int64]$m.Groups[1].Value)
+}
+
 function Save-PrFailedLogs([string]$repoFull, $pr) {
-  # Saves the failing log lines of the newest red runs on a pull request's branch, and prints the last lines of each.
+  # Saves and explains the red runs of a pull request's CURRENT commit: the failing step names and the first error-looking lines.
   $n = [string]$pr.number
-  $rl = Invoke-Native 'gh' @('run','list','--repo',$repoFull,'--branch',[string]$pr.headRefName,'--status','failure','--limit','4','--json','databaseId,name') -Quiet
+  $sha = ''
+  $hv = Invoke-Native 'gh' @('pr','view',$n,'--repo',$repoFull,'--json','headRefOid','--jq','.headRefOid') -Quiet
+  if ($hv.Code -eq 0) { $sha = ([string]$hv.Out).Trim() }
+  $rl = $null
+  if ($sha -match '^[0-9a-f]{7,40}$') { $rl = Invoke-Native 'gh' @('run','list','--repo',$repoFull,'--commit',$sha,'--status','failure','--limit','6','--json','databaseId,name') -Quiet }
+  if ($null -eq $rl -or ([string]$rl.Out).IndexOf('[') -lt 0) { $rl = Invoke-Native 'gh' @('run','list','--repo',$repoFull,'--branch',[string]$pr.headRefName,'--status','failure','--limit','4','--json','databaseId,name') -Quiet }
   $txt = ([string]$rl.Out).Trim()
   if ($txt.IndexOf('[') -lt 0) { Write-Info '   (no failed runs could be listed)'; return }
   try { New-Item -ItemType Directory -Force -Path $LogDir | Out-Null } catch { }
   $seen = @{}
   try {
     $runs = ConvertFrom-Json -InputObject $txt.Substring($txt.IndexOf('['))
+    $any = $false
     foreach ($ru in $runs) {
       $nm = [string]$ru.name
       if ($seen.ContainsKey($nm)) { continue }
       $seen[$nm] = $true
+      $any = $true
       $lg = Invoke-Native 'gh' @('run','view',[string]$ru.databaseId,'--repo',$repoFull,'--log-failed') -Quiet
       $lines = @(([string]$lg.Out) -split "`n")
+      $steps = New-Object System.Collections.ArrayList
+      foreach ($l in $lines) {
+        $cols = ([string]$l) -split "`t"
+        if ($cols.Count -ge 3 -and $cols[1] -ne 'UNKNOWN STEP' -and -not $steps.Contains($cols[1])) { [void]$steps.Add($cols[1]) }
+      }
+      $errs = @($lines | Where-Object { $_ -match '##\[error\]|error TS\d+|Error:|ERR!|\bFAIL\b|Cannot find|Assertion failed|QA FAILED|Unexpected|Resource not accessible' } | Select-Object -First 12)
       $safe = ($nm -replace '[^A-Za-z0-9]+','-').Trim('-')
       $ciLog = Join-Path $LogDir ("ci-pr{0}-{1}.txt" -f $n, $safe)
-      try { Set-Content -LiteralPath $ciLog -Value ($lines | Select-Object -Last 400) -Encoding ASCII } catch { }
-      Write-Host ("   --- {0} (last lines; saved to {1})" -f $nm, $ciLog) -ForegroundColor Yellow
-      foreach ($l in ($lines | Select-Object -Last 14)) { Write-Host ("   " + ([string]$l).TrimEnd()) -ForegroundColor DarkGray }
+      try { Set-Content -LiteralPath $ciLog -Value ($lines | Select-Object -Last 600) -Encoding ASCII } catch { }
+      Write-Host ("   --- {0}" -f $nm) -ForegroundColor Yellow
+      if ($steps.Count -gt 0) { Write-Host ("   failing step: {0}" -f ($steps -join ' | ')) -ForegroundColor Yellow }
+      if ($errs.Count -eq 0) { $errs = @($lines | Select-Object -Last 8) }
+      foreach ($l in $errs) { $t = ([string]$l).Trim(); if ($t.Length -gt 210) { $t = $t.Substring(0,210) }; Write-Host ("   " + $t) -ForegroundColor DarkGray }
+      Write-Host ("   (full text saved to {0})" -f $ciLog) -ForegroundColor DarkGray
     }
+    if (-not $any) { Write-Info '   (no failed runs for the current commit)' }
   } catch { Write-Info '   (the failed logs could not be read)' }
 }
 
@@ -2233,17 +2257,17 @@ function Invoke-FixCi {
   Write-Phase 'CI' 'Fix the red GitHub checks on the update pull requests'
   Write-Host '  This does, in order:'
   Write-Host '    1. Publishes the corrected check settings (Lighthouse, CodeQL, Dependabot) to GitHub.'
-  Write-Host '    2. Closes the big Electron and installer-tool upgrade proposals (those are upgraded by hand, after a test).'
+  Write-Host '    2. Closes every major-version upgrade proposal (done by hand, one at a time, after testing). Security fixes are kept.'
   Write-Host '    3. Asks Dependabot to recreate the other open proposals so they run on the corrected settings.'
   Write-Host '    4. Waits for their checks. For any that are still red it saves the exact failing lines to go-live-logs and prints them.'
   Write-Host '  The live website does not change. GitHub may ask you to sign in once. It takes about 15 minutes, and is safe to repeat.'
-  if ($Plan) { Write-PlanLine 'preflight; inputs; github publish; close major-bump PRs; dependabot recreate; wait for checks; save the failing logs'; return }
+  if ($Plan) { Write-PlanLine 'preflight; inputs; github publish; close major-version PRs (keep security ones); dependabot recreate; wait for checks; save the failing logs'; return }
   Phase-Preflight
   Phase-Inputs
   Phase-GitHub
   $owner = Get-State 'owner'; $repo = Get-State 'repo'; $full = "$owner/$repo"
 
-  $list = Invoke-Native 'gh' @('pr','list','--repo',$full,'--state','open','--author','app/dependabot','--limit','50','--json','number,title,headRefName') -Quiet
+  $list = Invoke-Native 'gh' @('pr','list','--repo',$full,'--state','open','--author','app/dependabot','--limit','50','--json','number,title,headRefName,labels') -Quiet
   if ($list.Code -ne 0) { Write-Warn2 ('Could not list the open pull requests: ' + $list.Out); return }
   $prs = New-Object System.Collections.ArrayList
   try { $obj = ConvertFrom-Json -InputObject ([string]$list.Out); foreach ($x in $obj) { [void]$prs.Add($x) } } catch { }
@@ -2255,13 +2279,20 @@ function Invoke-FixCi {
   Write-Info ("{0} open Dependabot pull request(s)." -f $prs.Count)
 
   $keep = New-Object System.Collections.ArrayList
+  $closed = 0
   foreach ($pr in $prs) {
-    $num = [string]$pr.number; $hb = [string]$pr.headRefName
-    if ($hb -match '^dependabot/npm_and_yarn/desktop-win/(electron|electron-builder|resedit)-\d') {
-      $cl = Invoke-Native 'gh' @('pr','close',$num,'--repo',$full,'--delete-branch','--comment','Closed: a major upgrade of the Windows app tooling is done by hand, after the installer is tested.') -Quiet
-      if ($cl.Code -eq 0) { Write-Ok ("Closed PR {0}: {1}" -f $num, $pr.title) } else { Write-Warn2 ("Could not close PR {0}: {1}" -f $num, $cl.Out) }
-    } else { [void]$keep.Add($pr) }
+    $num = [string]$pr.number; $title = [string]$pr.title
+    $isSecurity = $false
+    foreach ($lb in @($pr.labels)) { if ([string]$lb.name -eq 'security') { $isSecurity = $true } }
+    if ((Test-MajorBump $title) -and -not $isSecurity) {
+      $cl = Invoke-Native 'gh' @('pr','close',$num,'--repo',$full,'--delete-branch','--comment','Closed: this is a major-version upgrade. Those are done by hand, one at a time, after the site and installers are tested. Dependabot will not propose major versions again.') -Quiet
+      if ($cl.Code -eq 0) { $closed++; Write-Ok ("Closed PR {0}: {1}" -f $num, $title) } else { Write-Warn2 ("Could not close PR {0}: {1}" -f $num, $cl.Out) }
+    } else {
+      [void]$keep.Add($pr)
+      if ($isSecurity) { Write-Info ("Kept PR {0} (security fix): {1}" -f $num, $title) }
+    }
   }
+  Write-Info ("{0} major-version proposal(s) closed, {1} kept." -f $closed, $keep.Count)
   if ($keep.Count -eq 0) { Write-Ok 'Nothing else is open.'; return }
 
   foreach ($pr in $keep) {

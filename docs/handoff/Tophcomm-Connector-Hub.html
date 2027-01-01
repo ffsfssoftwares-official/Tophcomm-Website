@@ -372,7 +372,7 @@ function diagram(){
   lab.forEach(function(l){s+='<text class="elabel" x="'+l[1]+'" y="'+l[2]+'">'+l[0]+'</text>'});
   NODES.forEach(function(n){
     var st=saved["st:"+n[7]]||"",col=st==="connected"?"var(--ok)":st==="blocked"?"var(--bad)":st==="working"?"var(--warn)":"var(--line)";
-    s+='<a class="node" href="#c-'+n[7]+'" aria-label="'+esc(n[1])+': '+esc(n[2])+', open its guide"><rect x="'+n[3]+'" y="'+n[4]+'" width="'+n[5]+'" height="'+n[6]+'" rx="10"/><text x="'+(n[3]+12)+'" y="'+(n[4]+23)+'">'+esc(n[1])+'</text><text class="sub" x="'+(n[3]+12)+'" y="'+(n[4]+41)+'">'+esc(n[2])+'</text><circle class="st-dot" data-dot="'+n[7]+'" cx="'+(n[3]+n[5]-14)+'" cy="'+(n[4]+14)+'" r="5" fill="'+col+'"/></a>';
+    s+='<a class="node" href="#c-'+n[7]+'" ><rect x="'+n[3]+'" y="'+n[4]+'" width="'+n[5]+'" height="'+n[6]+'" rx="10"/><text x="'+(n[3]+12)+'" y="'+(n[4]+23)+'">'+esc(n[1])+'</text><text class="sub" x="'+(n[3]+12)+'" y="'+(n[4]+41)+'">'+esc(n[2])+'</text><circle class="st-dot" data-dot="'+n[7]+'" cx="'+(n[3]+n[5]-14)+'" cy="'+(n[4]+14)+'" r="5" fill="'+col+'"/></a>';
   });
   return s+'</svg>';
 }
