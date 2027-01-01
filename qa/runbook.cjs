@@ -75,6 +75,8 @@ const check = (n, ok, d = "") => { console.log((ok ? "PASS  " : "FAIL  ") + n + 
   for (const theme of ["dark", "light"]) {
     await p.evaluate((t) => document.documentElement.setAttribute("data-theme", t), theme);
     await p.waitForTimeout(600); // let the colour transitions finish before measuring contrast
+    // The "Saved ..." toast from the steps above fades out on its own timer; measuring while it is half transparent reads as low contrast.
+    await p.waitForFunction(() => { const t = document.getElementById("toast"); return !t || getComputedStyle(t).opacity === "0"; }, null, { timeout: 15000 });
     await p.evaluate(AXE);
     const v = await p.evaluate(async () => (await window.axe.run(document, { resultTypes: ["violations"] })).violations.filter((x) => ["moderate", "serious", "critical"].includes(x.impact)).map((x) => `${x.id}: ${x.nodes.length}`));
     check(`axe: no violations (${theme})`, v.length === 0, v.join("; "));
