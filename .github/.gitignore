@@ -1,0 +1,24 @@
+node_modules
+dist
+dev-dist
+*.local
+.env
+.env.*
+!.env.example
+.DS_Store
+.wrangler
+desktop/src-tauri/target
+desktop/node_modules
+coverage
+sbom.json
+
+# QA output
+qa/.out/
+workers/contact-form/.test-build/
+
+desktop/src-tauri/gen
+
+# go-live helper (local only)
+go-live-logs/
+.go-live-state.json
+go-live.config.json
