@@ -16,6 +16,10 @@ updates:
     directory: "/desktop-win"
     schedule: { interval: weekly }
     open-pull-requests-limit: 3
+    # Electron 33 to 45 and similar jumps change the app's behaviour. Major versions are upgraded by hand, after the installer is tested.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       minor-and-patch:
         update-types: [minor, patch]
