@@ -25,3 +25,6 @@ go-live.config.json
 
 # Lighthouse CI local output
 .lighthouseci/
+
+# go-live helper (local only)
+wrangler.toml.bak
