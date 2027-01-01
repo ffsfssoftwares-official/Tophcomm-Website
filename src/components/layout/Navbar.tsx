@@ -63,7 +63,8 @@ export function Navbar() {
           className="hidden h-10 items-center gap-2 rounded-lg px-3 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground xl:inline-flex"
         >
           <Search className="h-4 w-4" aria-hidden="true" />
-          <kbd className="rounded border border-border px-1.5 py-0.5 text-[10px] tracking-widest text-muted-foreground">⌘K</kbd>
+          {/* Decorative shortcut hint, drawn by CSS so the button's name stays the full wording above (WCAG 2.5.3). */}
+          <kbd aria-hidden="true" data-hint="⌘K" className="rounded border border-border px-1.5 py-0.5 text-[10px] tracking-widest text-muted-foreground after:content-[attr(data-hint)]" />
         </button>
 
         <Button

@@ -54,7 +54,7 @@ export function ProductCard({ product, comparable = true }: { product: Product; 
             onClick={() => toggleCompare(product.slug)}
             disabled={disabled}
             aria-pressed={selected}
-            aria-label={selected ? `Remove ${product.name} from comparison` : `Add ${product.name} to comparison`}
+            aria-label={`Compare ${product.name}`}
             className={cn(
               "inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-[11px] font-medium uppercase tracking-widest transition-colors disabled:cursor-not-allowed disabled:opacity-40",
               selected ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground hover:border-foreground/40 hover:text-foreground",

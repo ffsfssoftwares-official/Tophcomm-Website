@@ -2376,6 +2376,8 @@ function Invoke-FixCi {
     $num = [string]$pr.number; $ck = $last[$num]
     if ($changed[$num] -eq 'closed') { Write-Info ("PR {0} was closed in the meantime." -f $num); continue }
     if ($changed[$num] -ne 'new') {
+      $hd = Get-PrHead $full $num
+      if ($hd.State -ne '' -and $hd.State -ne 'OPEN') { Write-Info ("PR {0} is {1} now. Dependabot closed it, most likely because a newer grouped proposal replaced it. Nothing to do." -f $num, $hd.State.ToLower()); continue }
       $stale++
       Write-Warn2 ("PR {0}: Dependabot did not update the branch in 12 minutes, so the red marks on GitHub are from its OLD commit. Open it and comment @dependabot rebase, or close it." -f $num)
       continue

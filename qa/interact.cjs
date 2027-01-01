@@ -157,12 +157,12 @@ async function newCtx(browser, opts = {}) {
     check("deep-linked search query applies", (await page.getByRole("heading", { name: "Procurement" }).count()) >= 1);
     await page.goto(BASE + "/products", { waitUntil: "domcontentloaded" });
     await page.waitForSelector("h1");
-    await page.getByRole("button", { name: /Add FS Softwares ERP to comparison/ }).click();
-    await page.getByRole("button", { name: /Add Project Costing to comparison/ }).click();
-    await page.getByRole("button", { name: /Add Procurement to comparison/ }).click();
+    await page.getByRole("button", { name: /^Compare FS Softwares ERP$/ }).click();
+    await page.getByRole("button", { name: /^Compare Project Costing$/ }).click();
+    await page.getByRole("button", { name: /^Compare Procurement$/ }).click();
     await page.waitForTimeout(250);
     check("compare tray shows 3 selected", /3\s*selected/.test((await page.getByRole("region", { name: "Product comparison tray" }).textContent()) || ""));
-    check("4th product disabled (max 3)", await page.getByRole("button", { name: /Add Inventory to comparison/ }).isDisabled());
+    check("4th product disabled (max 3)", await page.getByRole("button", { name: /^Compare Inventory$/ }).isDisabled());
     await page.getByRole("button", { name: "Compare", exact: true }).click();
     await page.waitForSelector("table");
     check("compare drawer renders a table with 3 products", (await page.locator("table thead th").count()) === 4);

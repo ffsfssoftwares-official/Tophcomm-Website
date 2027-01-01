@@ -205,6 +205,7 @@ check("the Worker /health reports only a boolean for mail, never a key or an add
   {
     const chk = ps.slice(ps.indexOf("function Phase-Checks"), ps.indexOf("function Show-Board"));
     check("the console gate check does not follow redirects and accepts only 302, 401 or 403 (never 200)", /MaximumRedirection 0/.test(chk) && /@\(302,401,403\) -contains \$gcode/.test(chk) && !/@\(401,403,302,200\)/.test(chk));
+    check("FIX-CI re-checks a not-refreshed pull request and calls it done when Dependabot closed it meanwhile", /\$hd = Get-PrHead \$full \$num[\s\S]{0,260}-ne 'OPEN'[\s\S]{0,260}Nothing to do/.test(ps));
     {
       const ci = ps.slice(ps.indexOf("function Get-PrChecks"), ps.indexOf("function Invoke-Growth"));
       const wf = (f) => readFileSync(".github/workflows/" + f, "utf8");

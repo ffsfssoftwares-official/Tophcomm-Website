@@ -24,8 +24,8 @@ export function Logo({ className, onClick }: LogoProps) {
         decoding="async"
       />
       <span className="text-xl font-semibold leading-none tracking-tight text-foreground">
-        TOPHCOMM
-        <span className="ml-1.5 hidden font-light text-muted-foreground sm:inline">SYSTEMS</span>
+        TOPHCOMM{" "}
+        <span className="ml-0.5 hidden font-light text-muted-foreground sm:inline">SYSTEMS</span>
       </span>
     </Link>
   );
