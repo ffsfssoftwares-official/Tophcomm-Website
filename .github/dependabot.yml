@@ -1,3 +1,5 @@
+# Only folders that exist in this repository are listed. GitHub also opens its own automatic security-update runs for any folder
+# holding a package-lock.json, and this file cannot switch those off. If one keeps failing, its update is blocked by another package.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -10,6 +12,13 @@ updates:
   - package-ecosystem: npm
     directory: "/workers/contact-form"
     schedule: { interval: weekly }
+  - package-ecosystem: npm
+    directory: "/desktop-win"
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 3
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
   - package-ecosystem: cargo
     directory: "/desktop/src-tauri"
     schedule: { interval: weekly }

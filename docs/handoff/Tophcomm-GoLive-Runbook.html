@@ -385,6 +385,8 @@ var REF_TROUBLE=''
  ["Console says follow-ups are not ready","The Worker has no Resend key, sender or salt. Run GROWTH-SETUP.bat again and paste the Resend key at the hidden prompt (resend.com &gt; API Keys &gt; Create API Key &gt; Full access)."],
  ["Forms fail right after a site deploy","The site went live before the Worker had the newest code. Run GROWTH-SETUP.bat: it deploys the Worker first, then the site."],
  ["Search Console says it cannot verify the domain","The TXT record was not added or is still spreading. Run GROWTH-SETUP.bat and paste the google-site-verification= line, wait 10 minutes, then press Verify."],
+ ["Console API check says HTTP 0","The window could not read any answer. That is not a failure and not proof of a leak. The new launcher asks curl.exe first, which gives the real code. Open forms.tophcomm.systems/api/admin/state in a private window: it must show the Cloudflare Access sign-in, never data."],
+ ["Stray .github/workers folder warning","That folder is a leftover copy of the Worker. Nothing uses it and Dependabot fails on it every week. On GitHub open .github, open workers, use the ... menu, Delete directory, Commit changes."],
  ["gh: Bad credentials / HTTP 401","An old GH_TOKEN variable overrides your login.","The batch file ignores it per run. Remove it in Windows &gt; Environment Variables, or run <code>gh auth login</code>."],
  ["Push refused: workflow scope","The GitHub login lacks the <code>workflow</code> permission.","<code>gh auth refresh -s workflow</code> then run again."],
  ["Repository creation failed","Not an owner of the organisation, or SSO not authorised.","Sign in as an organisation owner; click Authorize SSO in the browser; run again."],

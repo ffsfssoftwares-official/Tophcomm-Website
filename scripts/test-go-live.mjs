@@ -205,6 +205,9 @@ check("the Worker /health reports only a boolean for mail, never a key or an add
   {
     const chk = ps.slice(ps.indexOf("function Phase-Checks"), ps.indexOf("function Show-Board"));
     check("the console gate check does not follow redirects and accepts only 302, 401 or 403 (never 200)", /MaximumRedirection 0/.test(chk) && /@\(302,401,403\) -contains \$gcode/.test(chk) && !/@\(401,403,302,200\)/.test(chk));
+    check("console gate reads the real status with curl.exe first, then falls back to Invoke-WebRequest", /Have 'curl\.exe'/.test(chk) && /'--max-redirs','0'/.test(chk) && /if \(\$gcode -le 0\)\s*\{\s*try \{ \$gr = Invoke-WebRequest/.test(chk));
+    check("an unreadable console answer is described as not a failure", /NOT a failure/.test(chk));
+    check("the stray .github/workers check only warns, and the gate removes its own temp file", /contents\/\.github\/workers/.test(chk) && /Remove-Item -LiteralPath \$gtmp/.test(chk));
     check("the closing list reads form mail from /health and no longer asks for a Resend key", /\$hm\.Json\.mail -eq \$true/.test(chk) && !/Resend key not set/.test(chk) && /FIX-FORM\.bat \(it needs no key\)/.test(chk));
   }
   {

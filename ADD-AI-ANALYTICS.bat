@@ -1546,14 +1546,36 @@ function Phase-Checks {
   [void](Test-Url 'Accessibility statement page' "$SiteBase/accessibility" @(200) { param($b) $b -match '(?i)accessib' } -WarnOnly)
   # The console API must refuse a request with no sign-in. Redirects are NOT followed: Access answers 302 to its login page and the Worker
   # answers 401 itself. A followed redirect ends as HTTP 200 (the login page), which proves less, so 200 is not accepted here.
+  # curl.exe ships with Windows 10 and 11 and reports the real status code (including 302) without throwing. Windows PowerShell 5.1
+  # often cannot read a refused redirect and reports nothing, so curl.exe goes first and Invoke-WebRequest is only the fallback.
   $gcode = 0; $gtxt = ''
-  try { $gr = Invoke-WebRequest -Uri "$FormsBase/api/admin/state" -UseBasicParsing -TimeoutSec 25 -MaximumRedirection 0; $gcode = [int]$gr.StatusCode; $gtxt = [string]$gr.Content }
-  catch { try { $gcode = [int]$_.Exception.Response.StatusCode } catch { $gcode = 0 } }
+  if (Have 'curl.exe') {
+    $gtmp = Join-Path $env:TEMP ('tc-gate-' + [guid]::NewGuid().ToString('N') + '.txt')
+    try {
+      $cr = Invoke-Native 'curl.exe' @('-s','-S','--max-time','25','--max-redirs','0','-o',$gtmp,'-w','%{http_code}',"$FormsBase/api/admin/state") -Quiet
+      $cm = [regex]::Match([string]$cr.Out, '(\d{3})\s*$')
+      if ($cm.Success) { $gcode = [int]$cm.Groups[1].Value }
+      if ((Test-Path -LiteralPath $gtmp)) { $gtxt = [string](Get-Content -LiteralPath $gtmp -Raw -ErrorAction SilentlyContinue) }
+    } catch { $gcode = 0 }
+    finally { Remove-Item -LiteralPath $gtmp -Force -ErrorAction SilentlyContinue }
+  }
+  if ($gcode -le 0) {
+    try { $gr = Invoke-WebRequest -Uri "$FormsBase/api/admin/state" -UseBasicParsing -TimeoutSec 25 -MaximumRedirection 0; $gcode = [int]$gr.StatusCode; $gtxt = [string]$gr.Content }
+    catch { try { $gcode = [int]$_.Exception.Response.StatusCode } catch { $gcode = 0 } }
+  }
   $gate = (@(302,401,403) -contains $gcode) -and ($gtxt -notmatch '"draft"')
   $gateLabel = "Console API refuses a request with no sign-in  ($FormsBase/api/admin/state -> HTTP $gcode)"
   if ($gate) { Write-Ok $gateLabel; [void]$script:Results.Add('PASS  Console API gate') }
+  elseif ($gcode -le 0) { Write-Warn2 ($gateLabel + '. No answer could be read, so this is NOT a failure. Open that address in a private window: it must show the Cloudflare Access sign-in, never data.') }
   else { Write-Warn2 ($gateLabel + '. Open that address in a private window: it must show the Cloudflare Access sign-in, never data.') }
   [void](Test-Url 'www redirects to the main site' "https://www.$Domain/" @(200) -WarnOnly)
+  # A copy of the Worker folder inside .github is never used and makes Dependabot try to update it (it fails every week). Look for it.
+  $gho = Get-State 'owner'; $ghr = Get-State 'repo'
+  if ($gho -and $ghr -and (Have 'gh')) {
+    $sr = Invoke-Native 'gh' @('api',"repos/$gho/$ghr/contents/.github/workers",'--silent') -Quiet
+    if ($sr.Code -eq 0) { Write-Warn2 'The repository has a stray folder .github/workers. Nothing uses it and Dependabot keeps failing on it. On GitHub open .github, open workers, use the ... menu, Delete directory, then Commit changes.' }
+    else { Write-Ok 'No stray .github/workers folder in the repository' }
+  }
 
   # things the script can see for itself, so the list at the end shows only what is really left
   $mailState = 'unknown'; $dnssecState = 'unknown'
