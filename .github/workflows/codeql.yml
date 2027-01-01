@@ -13,6 +13,8 @@ permissions:
 
 jobs:
   analyze:
+    # Dependabot-triggered runs get a read-only token, so CodeQL cannot upload results there. The merge to main is analysed as usual.
+    if: github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:

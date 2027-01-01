@@ -14,6 +14,8 @@ let started = false;
 let latest = "";
 let current = "";
 let firstPage = true;
+let decided = false; // the console switch and the visitor's choices are known
+const early: Array<[string, string]> = []; // events raised before that (a missing page is reported while the app is still starting)
 let activeMs = 0;
 let visibleSince = 0;
 let maxScroll = 0;
@@ -58,7 +60,12 @@ function pageView(path: string): void {
 
 /** A named event: for example track("form_submit", "quote"). Names are lower case letters, digits, _ . - (max 40). */
 export function track(name: string, label = ""): void {
-  if (!enabled || inConsole()) return;
+  if (inConsole()) return;
+  if (!enabled) {
+    // Child components run their effects before the app has asked the Worker whether counting is on. Hold a few events until it is known.
+    if (!decided && early.length < 10) early.push([name, label]);
+    return;
+  }
   send({ t: "ev", p: current || location.pathname, n: name, b: label });
 }
 
@@ -99,15 +106,18 @@ function install(): void {
 
 /** Call once. Safe to call again. */
 export function startTracking(): void {
-  if (started || privacySignal() || inConsole() || !ENV.formsEndpoint || !getPrefs().analytics) return;
+  if (started) return;
+  if (privacySignal() || inConsole() || !ENV.formsEndpoint || !getPrefs().analytics) { decided = true; early.length = 0; return; }
   started = true;
   void loadFeatures().then((f) => {
-    if (!f.analytics) return;
+    decided = true;
+    if (!f.analytics) { early.length = 0; return; }
     featureOn = true;
-    if (!getPrefs().analytics) return;
+    if (!getPrefs().analytics) { early.length = 0; return; }
     enabled = true;
     install();
     if (latest) pageView(latest);
+    for (const [n, l] of early.splice(0)) track(n, l);
   });
 }
 

@@ -21,6 +21,9 @@ jobs:
           node-version: 20
           cache: npm
       - run: npm ci
-      - run: npm run build
+      - name: Build (as the live site is built, so the crawl and index checks see the real page)
+        run: npm run build
+        env:
+          VITE_SITE_LIVE: "true"
       - name: Lighthouse (mobile + desktop budgets in lighthouserc.json)
         run: npx --yes @lhci/cli@0.14.0 autorun --config=./lighthouserc.json

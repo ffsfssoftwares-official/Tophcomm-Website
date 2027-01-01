@@ -21,7 +21,8 @@ param(
   [switch]$FixFormResend,
   [switch]$AddAi,
   [switch]$SetupAll,
-  [switch]$Growth
+  [switch]$Growth,
+  [switch]$FixCi
 )
 
 $ErrorActionPreference = 'Stop'
@@ -1962,6 +1963,123 @@ function Test-GrowthLive {
   [void](Test-Url 'Unsubscribe wording is on the Privacy page' "$SiteBase/privacy/" @(200) { param($b) $b -match 'Follow-up emails' } -WarnOnly)
 }
 
+function Get-PrChecks([string]$repoFull, [string]$num) {
+  # Counts a pull request's checks: Pass, Fail, Pending. Unknown = the call or the JSON could not be read.
+  $res = [pscustomobject]@{ Pass = 0; Fail = 0; Pending = 0; Unknown = $false; FailNames = '' }
+  $r = Invoke-Native 'gh' @('pr','checks',$num,'--repo',$repoFull,'--json','name,bucket') -Quiet
+  $txt = ([string]$r.Out).Trim()
+  if ($txt.IndexOf('[') -lt 0) { $res.Unknown = $true; return $res }
+  try {
+    $obj = ConvertFrom-Json -InputObject $txt.Substring($txt.IndexOf('['))
+    $names = New-Object System.Collections.ArrayList
+    foreach ($c in $obj) {
+      $b = [string]$c.bucket
+      if ($b -eq 'pass' -or $b -eq 'skipping') { $res.Pass++ }
+      elseif ($b -eq 'fail' -or $b -eq 'cancel') { $res.Fail++; [void]$names.Add([string]$c.name) }
+      else { $res.Pending++ }
+    }
+    $res.FailNames = ($names -join ', ')
+  } catch { $res.Unknown = $true }
+  return $res
+}
+
+function Save-PrFailedLogs([string]$repoFull, $pr) {
+  # Saves the failing log lines of the newest red runs on a pull request's branch, and prints the last lines of each.
+  $n = [string]$pr.number
+  $rl = Invoke-Native 'gh' @('run','list','--repo',$repoFull,'--branch',[string]$pr.headRefName,'--status','failure','--limit','4','--json','databaseId,name') -Quiet
+  $txt = ([string]$rl.Out).Trim()
+  if ($txt.IndexOf('[') -lt 0) { Write-Info '   (no failed runs could be listed)'; return }
+  try { New-Item -ItemType Directory -Force -Path $LogDir | Out-Null } catch { }
+  $seen = @{}
+  try {
+    $runs = ConvertFrom-Json -InputObject $txt.Substring($txt.IndexOf('['))
+    foreach ($ru in $runs) {
+      $nm = [string]$ru.name
+      if ($seen.ContainsKey($nm)) { continue }
+      $seen[$nm] = $true
+      $lg = Invoke-Native 'gh' @('run','view',[string]$ru.databaseId,'--repo',$repoFull,'--log-failed') -Quiet
+      $lines = @(([string]$lg.Out) -split "`n")
+      $safe = ($nm -replace '[^A-Za-z0-9]+','-').Trim('-')
+      $ciLog = Join-Path $LogDir ("ci-pr{0}-{1}.txt" -f $n, $safe)
+      try { Set-Content -LiteralPath $ciLog -Value ($lines | Select-Object -Last 400) -Encoding ASCII } catch { }
+      Write-Host ("   --- {0} (last lines; saved to {1})" -f $nm, $ciLog) -ForegroundColor Yellow
+      foreach ($l in ($lines | Select-Object -Last 14)) { Write-Host ("   " + ([string]$l).TrimEnd()) -ForegroundColor DarkGray }
+    }
+  } catch { Write-Info '   (the failed logs could not be read)' }
+}
+
+function Invoke-FixCi {
+  Write-Phase 'CI' 'Fix the red GitHub checks on the update pull requests'
+  Write-Host '  This does, in order:'
+  Write-Host '    1. Publishes the corrected check settings (Lighthouse, CodeQL, Dependabot) to GitHub.'
+  Write-Host '    2. Closes the big Electron and installer-tool upgrade proposals (those are upgraded by hand, after a test).'
+  Write-Host '    3. Asks Dependabot to recreate the other open proposals so they run on the corrected settings.'
+  Write-Host '    4. Waits for their checks. For any that are still red it saves the exact failing lines to go-live-logs and prints them.'
+  Write-Host '  The live website does not change. GitHub may ask you to sign in once. It takes about 15 minutes, and is safe to repeat.'
+  if ($Plan) { Write-PlanLine 'preflight; inputs; github publish; close major-bump PRs; dependabot recreate; wait for checks; save the failing logs'; return }
+  Phase-Preflight
+  Phase-Inputs
+  Phase-GitHub
+  $owner = Get-State 'owner'; $repo = Get-State 'repo'; $full = "$owner/$repo"
+
+  $list = Invoke-Native 'gh' @('pr','list','--repo',$full,'--state','open','--author','app/dependabot','--limit','50','--json','number,title,headRefName') -Quiet
+  if ($list.Code -ne 0) { Write-Warn2 ('Could not list the open pull requests: ' + $list.Out); return }
+  $prs = New-Object System.Collections.ArrayList
+  try { $obj = ConvertFrom-Json -InputObject ([string]$list.Out); foreach ($x in $obj) { [void]$prs.Add($x) } } catch { }
+  if ($prs.Count -eq 0) {
+    Write-Ok 'There are no open Dependabot pull requests right now, so there is nothing red to clean up.'
+    Write-Info 'Dependabot opens new ones on its weekly schedule. They will run on the corrected settings.'
+    return
+  }
+  Write-Info ("{0} open Dependabot pull request(s)." -f $prs.Count)
+
+  $keep = New-Object System.Collections.ArrayList
+  foreach ($pr in $prs) {
+    $num = [string]$pr.number; $hb = [string]$pr.headRefName
+    if ($hb -match '^dependabot/npm_and_yarn/desktop-win/(electron|electron-builder|resedit)-\d') {
+      $cl = Invoke-Native 'gh' @('pr','close',$num,'--repo',$full,'--delete-branch','--comment','Closed: a major upgrade of the Windows app tooling is done by hand, after the installer is tested.') -Quiet
+      if ($cl.Code -eq 0) { Write-Ok ("Closed PR {0}: {1}" -f $num, $pr.title) } else { Write-Warn2 ("Could not close PR {0}: {1}" -f $num, $cl.Out) }
+    } else { [void]$keep.Add($pr) }
+  }
+  if ($keep.Count -eq 0) { Write-Ok 'Nothing else is open.'; return }
+
+  foreach ($pr in $keep) {
+    $num = [string]$pr.number
+    $cm = Invoke-Native 'gh' @('pr','comment',$num,'--repo',$full,'--body','@dependabot recreate') -Quiet
+    if ($cm.Code -eq 0) { Write-Ok ("Asked Dependabot to recreate PR {0}: {1}" -f $num, $pr.title) } else { Write-Warn2 ("Could not comment on PR {0}: {1}" -f $num, $cm.Out) }
+  }
+
+  Write-Info 'Waiting for the new checks (up to 15 minutes). Leave this window open.'
+  Start-Sleep -Seconds 120
+  $deadline = (Get-Date).AddMinutes(15)
+  $last = @{}
+  while ($true) {
+    $pending = 0
+    foreach ($pr in $keep) { $ck = Get-PrChecks $full ([string]$pr.number); $last[[string]$pr.number] = $ck; $pending += $ck.Pending; if ($ck.Unknown) { $pending += 0 } }
+    if ($pending -eq 0 -or (Get-Date) -gt $deadline) { break }
+    Write-Info ("   {0} check(s) still running..." -f $pending)
+    Start-Sleep -Seconds 30
+  }
+
+  $red = 0
+  foreach ($pr in $keep) {
+    $num = [string]$pr.number; $ck = $last[$num]
+    if ($null -eq $ck -or $ck.Unknown) { Write-Warn2 ("#{0}: the checks could not be read. Open the pull request on GitHub." -f $num); continue }
+    if ($ck.Fail -gt 0) {
+      $red++
+      Write-Warn2 ("#{0} still has {1} red check(s): {2}" -f $num, $ck.Fail, $ck.FailNames)
+      Save-PrFailedLogs $full $pr
+    } elseif ($ck.Pending -gt 0) {
+      Write-Warn2 ("#{0}: {1} check(s) were still running when the wait ended. Look again in a few minutes." -f $num, $ck.Pending)
+    } else {
+      Write-Ok ("#{0} is green ({1} checks passed)" -f $num, $ck.Pass)
+    }
+  }
+  Write-Host ''
+  if ($red -eq 0) { Write-Host '  CI FIX: no red pull request checks remain.' -ForegroundColor Green }
+  else { Write-Host ("  CI FIX: {0} pull request(s) still red. The failing lines are printed above and saved in the go-live-logs folder. Send me those lines." -f $red) -ForegroundColor Yellow }
+}
+
 function Invoke-Growth {
   Write-Phase 'GROW' 'Turn on auto-replies, follow-up emails and search visibility'
   Write-Host '  This does, in order:'
@@ -2041,7 +2159,7 @@ try {
     if ($Phases -notcontains $onlyName) { Stop-GoLive "Unknown phase '$onlyName'." ("Use one of: " + ($Phases -join ', ')) }
   }
   Sync-SelfScript
-  if ($Growth) { Invoke-Growth } elseif ($SetupAll) { Invoke-SetupAll } elseif ($AddAi) { Invoke-AddAi } elseif ($FixFormResend) { Invoke-FixForm } elseif ($FixForm) { Invoke-FixFormRouting } else {
+  if ($FixCi) { Invoke-FixCi } elseif ($Growth) { Invoke-Growth } elseif ($SetupAll) { Invoke-SetupAll } elseif ($AddAi) { Invoke-AddAi } elseif ($FixFormResend) { Invoke-FixForm } elseif ($FixForm) { Invoke-FixFormRouting } else {
     Show-Board
     Collect-Secrets
     foreach ($p in $Phases) {

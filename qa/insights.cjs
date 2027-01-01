@@ -28,7 +28,7 @@ function fake(ctx, o = {}) {
     if (m === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
     const json = (status, body) => route.fulfill({ status, contentType: "application/json", headers: cors, body: JSON.stringify(body) });
     if (path === "/api/collect") { try { st.collect.push(JSON.parse(req.postData())); } catch { /* ignore */ } return route.fulfill({ status: 204, headers: cors }); }
-    if (path === "/api/features") return json(200, { ok: true, ...st.features });
+    if (path === "/api/features") { if (o.featuresDelayMs) await new Promise((r) => setTimeout(r, o.featuresDelayMs)); return json(200, { ok: true, ...st.features }); }
     if (path === "/api/config") return json(200, {});
     if (path === "/api/reviews") return json(200, { ok: true, pageEnabled: false, tabEnabled: false, count: 0, average: 0, distribution: [0, 0, 0, 0, 0], reviews: [], links: [] });
     if (path === "/api/chat/session") { st.session++; return json(200, { ok: true, token: "1999999999.0123456789abcdef.AAAAAAAAAAAAAAAAAAAAAAAAAAAA" }); }
@@ -79,6 +79,14 @@ const axeRun = async (p) => { await p.evaluate(AXE); return p.evaluate(async () 
     for (let i = 0; i < 20 && !st.collect.some((x) => x.n === "not_found" && x.b === "/no-such-page"); i++) await wait(p, 300);
     check("tracking: a missing page is recorded as not_found with its path", st.collect.some((x) => x.n === "not_found" && x.b === "/no-such-page"));
     check("tracking: no page errors", errs.length === 0, errs.join("; "));
+    await ctx.close();
+  }
+  {
+    // The app asks the Worker whether counting is on while the missing-page screen is already mounted. The event must be held, not dropped.
+    const { ctx, st } = await mk({ featuresDelayMs: 1500 }); const p = await ctx.newPage();
+    await p.goto(BASE + "/no-such-page", { waitUntil: "networkidle" });
+    for (let i = 0; i < 30 && !st.collect.some((x) => x.n === "not_found"); i++) await wait(p, 300);
+    check("tracking: a missing page opened before the counting switch is known is still recorded once", st.collect.filter((x) => x.n === "not_found" && x.b === "/no-such-page").length === 1, JSON.stringify(st.collect.map((x) => x.t + ":" + (x.n || x.p))));
     await ctx.close();
   }
   for (const [label, init, inject] of [["Global Privacy Control", {}, () => { Object.defineProperty(Navigator.prototype, "globalPrivacyControl", { get: () => true }); }], ["Do Not Track", {}, () => { Object.defineProperty(Navigator.prototype, "doNotTrack", { get: () => "1" }); }], ["analytics switched off in the console", { features: { analytics: false, chat: null } }, null]]) {

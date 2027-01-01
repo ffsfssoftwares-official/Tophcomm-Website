@@ -115,7 +115,7 @@ check("the new token value is never printed", !/Write-(Host|Info|Bad|Ok|Warn2)[^
 check("the helper token is deleted only after a yes, and with itself", /Confirm-Step 'Delete the helper token/.test(ps) && /\$script:CfToken = \$helper/.test(ps));
 check("secrets are read with a hidden prompt", /Read-Host[^\n]*-AsSecureString/.test(ps));
 const writes = ps.split("\n").filter((l) => /(Set-Content|Out-File|Add-Content|>\s*\$|\.WriteAll)/.test(l));
-check("only non-secret state, git-ignore, the log and the public next-steps list are ever written to disk", writes.every((l) => /StateFile|\$gi\b|\$syncTarget|Set-State|ConvertTo-Json -Depth 6|NEXT-STEPS\.txt/.test(l)), writes.join(" || ").slice(0, 200));
+check("only non-secret state, git-ignore, the log, the public next-steps list and GitHub's own (already masked) failing-run text are ever written to disk", writes.every((l) => /StateFile|\$gi\b|\$syncTarget|Set-State|ConvertTo-Json -Depth 6|NEXT-STEPS\.txt|\$ciLog\b/.test(l)), writes.join(" || ").slice(0, 200));
 check("Cloudflare token env var is removed after the bootstrap and before wrangler", /Remove-Item Env:CLOUDFLARE_API_TOKEN/.test(ps));
 check("the Turnstile and Resend secrets are never echoed", !/Write-(Host|Info|Ok|Warn2|Bad)[^\n]*\$(ts|rk|secrets\[|script:ResendKey|script:CfToken)/.test(ps));
 check("git add -A happens only after .gitignore covers logs, state and config", /go-live-logs\//.test(ps) && /\.go-live-state\.json/.test(ps) && /go-live\.config\.json/.test(ps));
@@ -183,7 +183,7 @@ check("the Worker /health reports only a boolean for mail, never a key or an add
   const carried = allBat.slice(allBat.indexOf("::MJS-BEGIN") + 11, allBat.indexOf("::MJS-END")).replace(/^\r?\n/, "").replace(/\r\n/g, "\n").replace(/\n$/, "");
   check("every launcher carries the newest Cloudflare setup script, so replacing only the .bat brings its fixes", carried === mjsSrc && allBat.indexOf("::MJS-BEGIN") < allBat.indexOf("::PS-BEGIN") && allBat.indexOf("::MJS-END") < allBat.indexOf("::PS-BEGIN"));
   check("the carried script comes after the batch file's exit, so cmd never runs it", allBat.indexOf("exit /b %RC%") < allBat.indexOf("::MJS-BEGIN"));
-  check("the engine syncs the carried setup script at the start of every run", /Sync-SelfScript\r?\n\s+if \(\$Growth\) \{ Invoke-Growth \} elseif \(\$SetupAll\)/.test(ps) && /cloudflare-bootstrap\.mjs/.test(ps.slice(ps.indexOf("function Sync-SelfScript"), ps.indexOf("function Sync-SelfScript") + 2500)));
+  check("the engine syncs the carried setup script at the start of every run", /Sync-SelfScript\r?\n\s+if \(\$FixCi\) \{ Invoke-FixCi \} elseif \(\$Growth\) \{ Invoke-Growth \} elseif \(\$SetupAll\)/.test(ps) && /cloudflare-bootstrap\.mjs/.test(ps.slice(ps.indexOf("function Sync-SelfScript"), ps.indexOf("function Sync-SelfScript") + 2500)));
   {
     const kvfn = ps.slice(ps.indexOf("function Restore-KvViaWrangler"), ps.indexOf("function Restore-WorkerToml"));
     check("both wrangler.toml restores use the restore-only mode (no zone, DNS, email or Turnstile calls)", (ps.match(/'--restore-only','--write-wrangler'/g) || []).length === 2);
@@ -205,6 +205,16 @@ check("the Worker /health reports only a boolean for mail, never a key or an add
   {
     const chk = ps.slice(ps.indexOf("function Phase-Checks"), ps.indexOf("function Show-Board"));
     check("the console gate check does not follow redirects and accepts only 302, 401 or 403 (never 200)", /MaximumRedirection 0/.test(chk) && /@\(302,401,403\) -contains \$gcode/.test(chk) && !/@\(401,403,302,200\)/.test(chk));
+    {
+      const ci = ps.slice(ps.indexOf("function Get-PrChecks"), ps.indexOf("function Invoke-Growth"));
+      const wf = (f) => readFileSync(".github/workflows/" + f, "utf8");
+      check("FixCi: publishes first, then closes only single-package major bumps of the Windows tooling", ci.indexOf("Phase-GitHub") > 0 && ci.indexOf("Phase-GitHub") < ci.indexOf("'pr','close'") && /desktop-win\/\(electron\|electron-builder\|resedit\)-/.test(ci));
+      check("FixCi: asks Dependabot to recreate, waits at most 15 minutes, and saves the failing logs", /@dependabot recreate/.test(ci) && /AddMinutes\(15\)/.test(ci) && /--log-failed/.test(ci) && /ci-pr/.test(ci));
+      check("FixCi: never prints or stores a secret, and ConvertFrom-Json results are enumerated with foreach", !/Read-Host|SecureString|\$script:CfToken|RESEND/.test(ci) && /foreach \(\$x in \$obj\)/.test(ci));
+      check("FIX-CI.bat is generated and carries the engine and the FixCi switch", readFileSync("FIX-CI.bat", "latin1").includes("function Invoke-FixCi") && /\$h\['FixCi'\]=\$true/.test(readFileSync("FIX-CI.bat", "latin1")));
+      check("Lighthouse tests the home route of a live-mode build (not /index.html, which the app treats as a missing page)", /"http:\/\/localhost\/"/.test(readFileSync("lighthouserc.json", "utf8")) && /VITE_SITE_LIVE: "true"/.test(wf("lighthouse.yml")));
+      check("CodeQL is skipped only for Dependabot-triggered runs", /if: github\.actor != 'dependabot\[bot\]'/.test(wf("codeql.yml")));
+    }
     check("console gate reads the real status with curl.exe first, then falls back to Invoke-WebRequest", /Have 'curl\.exe'/.test(chk) && /'--max-redirs','0'/.test(chk) && /if \(\$gcode -le 0\)\s*\{\s*try \{ \$gr = Invoke-WebRequest/.test(chk));
     check("an unreadable console answer is described as not a failure", /NOT a failure/.test(chk));
     check("the stray .github/workers check only warns, and the gate removes its own temp file", /contents\/\.github\/workers/.test(chk) && /Remove-Item -LiteralPath \$gtmp/.test(chk));

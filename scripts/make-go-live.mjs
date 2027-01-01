@@ -101,6 +101,16 @@ build({
 });
 
 build({
+  file: "FIX-CI.bat",
+  title: "Tophcomm Systems - Fix the red GitHub checks",
+  banner: ["Tophcomm Systems ^| FS Softwares  -  fix the red checks on the Dependabot pull requests", "Publishes the corrected check settings, tidies the proposals, waits for the checks and saves any failing lines."],
+  needs: ["Have ready: nothing. GitHub may ask you to sign in once. Answer y if it asks to keep the old content on a backup branch.", "Takes about 15 minutes. The live website does not change."],
+  preset: "$h['FixCi']=$true; ",
+  okLines: ["Finished. Read the CI FIX line above. If any pull request is still red, send me the lines printed under it. The log is in the go-live-logs folder."],
+  failLines: ["Stopped. Read the message above, fix it, then double-click FIX-CI.bat again: every step is safe to repeat."],
+});
+
+build({
   file: "GROWTH-SETUP.bat",
   title: "Tophcomm Systems - Auto-replies, follow-ups and search visibility",
   banner: ["Tophcomm Systems ^| FS Softwares  -  auto-replies, follow-up emails, social links and search visibility", "Worker + Resend + optional Google Search Console + site deploy + live checks, in one run."],
