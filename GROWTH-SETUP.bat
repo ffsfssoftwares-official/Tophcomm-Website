@@ -2190,7 +2190,7 @@ function Test-GrowthLive {
 
 function Get-PrChecks([string]$repoFull, [string]$num) {
   # Counts a pull request's checks: Pass, Fail, Pending. Unknown = the call or the JSON could not be read.
-  $res = [pscustomobject]@{ Pass = 0; Fail = 0; Pending = 0; Unknown = $false; FailNames = '' }
+  $res = [pscustomobject]@{ Pass = 0; Fail = 0; Pending = 0; Total = 0; Unknown = $false; FailNames = '' }
   $r = Invoke-Native 'gh' @('pr','checks',$num,'--repo',$repoFull,'--json','name,bucket') -Quiet
   $txt = ([string]$r.Out).Trim()
   if ($txt.IndexOf('[') -lt 0) { $res.Unknown = $true; return $res }
@@ -2198,6 +2198,7 @@ function Get-PrChecks([string]$repoFull, [string]$num) {
     $obj = ConvertFrom-Json -InputObject $txt.Substring($txt.IndexOf('['))
     $names = New-Object System.Collections.ArrayList
     foreach ($c in $obj) {
+      $res.Total++
       $b = [string]$c.bucket
       if ($b -eq 'pass' -or $b -eq 'skipping') { $res.Pass++ }
       elseif ($b -eq 'fail' -or $b -eq 'cancel') { $res.Fail++; [void]$names.Add([string]$c.name) }
@@ -2206,6 +2207,31 @@ function Get-PrChecks([string]$repoFull, [string]$num) {
     $res.FailNames = ($names -join ', ')
   } catch { $res.Unknown = $true }
   return $res
+}
+
+function Get-PrHead([string]$repoFull, [string]$num) {
+  # The pull request's current commit and state. Results shown before this commit changes belong to the OLD commit.
+  $res = [pscustomobject]@{ Sha = ''; State = '' }
+  $r = Invoke-Native 'gh' @('pr','view',$num,'--repo',$repoFull,'--json','headRefOid,state') -Quiet
+  $t = ([string]$r.Out).Trim()
+  if ($t.IndexOf('{') -ge 0) {
+    try { $o = ConvertFrom-Json -InputObject $t.Substring($t.IndexOf('{')); $res.Sha = [string]$o.headRefOid; $res.State = [string]$o.state } catch { }
+  }
+  return $res
+}
+
+function Get-PinnedActionMajor([string]$action) {
+  # Reads lines like "uses: owner/repo@<sha> # v3.27.5" in .github/workflows and returns the highest pinned major, or -1.
+  $best = -1
+  $wfdir = Join-Path $Root '.github/workflows'
+  if (-not (Test-Path -LiteralPath $wfdir)) { return $best }
+  foreach ($wf in @(Get-ChildItem -LiteralPath $wfdir -Filter '*.yml' -ErrorAction SilentlyContinue)) {
+    foreach ($ln in @(Get-Content -LiteralPath $wf.FullName -ErrorAction SilentlyContinue)) {
+      $mm = [regex]::Match([string]$ln, ('uses:\s*' + [regex]::Escape($action) + '@\S+\s+#\s*v?(\d+)'))
+      if ($mm.Success) { $pv = [int]$mm.Groups[1].Value; if ($pv -gt $best) { $best = $pv } }
+    }
+  }
+  return $best
 }
 
 function Test-MajorBump([string]$title) {
@@ -2285,10 +2311,16 @@ function Invoke-FixCi {
   $keep = New-Object System.Collections.ArrayList
   $closed = 0
   foreach ($pr in $prs) {
-    $num = [string]$pr.number; $title = [string]$pr.title
+    $num = [string]$pr.number; $title = [string]$pr.title; $hb = [string]$pr.headRefName
     $isSecurity = $false
     foreach ($lb in @($pr.labels)) { if ([string]$lb.name -eq 'security') { $isSecurity = $true } }
-    if ((Test-MajorBump $title) -and -not $isSecurity) {
+    $isMajor = Test-MajorBump $title
+    if (-not $isMajor) {
+      # GitHub Actions pinned by commit hash are titled with hashes, so read the target version from the branch and compare it with our pin.
+      $am = [regex]::Match($hb, '^dependabot/github_actions/(.+)-(\d+)[\d.]*$')
+      if ($am.Success) { $pm = Get-PinnedActionMajor $am.Groups[1].Value; if ($pm -ge 0 -and [int]$am.Groups[2].Value -gt $pm) { $isMajor = $true } }
+    }
+    if ($isMajor -and -not $isSecurity) {
       $cl = Invoke-Native 'gh' @('pr','close',$num,'--repo',$full,'--delete-branch','--comment','Closed: this is a major-version upgrade. Those are done by hand, one at a time, after the site and installers are tested. Dependabot will not propose major versions again.') -Quiet
       if ($cl.Code -eq 0) { $closed++; Write-Ok ("Closed PR {0}: {1}" -f $num, $title) } else { Write-Warn2 ("Could not close PR {0}: {1}" -f $num, $cl.Out) }
     } else {
@@ -2299,27 +2331,55 @@ function Invoke-FixCi {
   Write-Info ("{0} major-version proposal(s) closed, {1} kept." -f $closed, $keep.Count)
   if ($keep.Count -eq 0) { Write-Ok 'Nothing else is open.'; return }
 
+  # Remember each pull request's current commit, ask Dependabot to recreate it, then wait until that commit CHANGES.
+  # Check results shown before that belong to the old commit and must not be read as the answer.
+  $before = @{}
   foreach ($pr in $keep) {
     $num = [string]$pr.number
+    $before[$num] = (Get-PrHead $full $num).Sha
     $cm = Invoke-Native 'gh' @('pr','comment',$num,'--repo',$full,'--body','@dependabot recreate') -Quiet
     if ($cm.Code -eq 0) { Write-Ok ("Asked Dependabot to recreate PR {0}: {1}" -f $num, $pr.title) } else { Write-Warn2 ("Could not comment on PR {0}: {1}" -f $num, $cm.Out) }
   }
 
-  Write-Info 'Waiting for the new checks (up to 15 minutes). Leave this window open.'
-  Start-Sleep -Seconds 120
+  Write-Info 'Waiting for Dependabot to push the recreated branches (up to 12 minutes). Leave this window open.'
+  $changed = @{}
+  $dl = (Get-Date).AddMinutes(12)
+  while ($true) {
+    $left = 0
+    foreach ($pr in $keep) {
+      $num = [string]$pr.number
+      if ($changed.ContainsKey($num)) { continue }
+      $hd = Get-PrHead $full $num
+      if ($hd.State -ne '' -and $hd.State -ne 'OPEN') { $changed[$num] = 'closed'; continue }
+      if ($hd.Sha -ne '' -and $before[$num] -ne '' -and $hd.Sha -ne $before[$num]) { $changed[$num] = 'new' } else { $left++ }
+    }
+    if ($left -eq 0 -or (Get-Date) -gt $dl) { break }
+    Write-Info ("   still waiting for Dependabot on {0} pull request(s)..." -f $left)
+    Start-Sleep -Seconds 20
+  }
+
+  Write-Info 'Waiting for the new checks (up to 15 minutes).'
   $deadline = (Get-Date).AddMinutes(15)
   $last = @{}
-  while ($true) {
+  $watch = New-Object System.Collections.ArrayList
+  foreach ($pr in $keep) { if ($changed[[string]$pr.number] -eq 'new') { [void]$watch.Add($pr) } }
+  while ($watch.Count -gt 0) {
     $pending = 0
-    foreach ($pr in $keep) { $ck = Get-PrChecks $full ([string]$pr.number); $last[[string]$pr.number] = $ck; $pending += $ck.Pending; if ($ck.Unknown) { $pending += 0 } }
+    foreach ($pr in $watch) { $ck = Get-PrChecks $full ([string]$pr.number); $last[[string]$pr.number] = $ck; if ($ck.Total -eq 0 -or $ck.Pending -gt 0) { $pending++ } }
     if ($pending -eq 0 -or (Get-Date) -gt $deadline) { break }
-    Write-Info ("   {0} check(s) still running..." -f $pending)
+    Write-Info ("   {0} pull request(s) still have checks running..." -f $pending)
     Start-Sleep -Seconds 30
   }
 
-  $red = 0
+  $red = 0; $stale = 0
   foreach ($pr in $keep) {
     $num = [string]$pr.number; $ck = $last[$num]
+    if ($changed[$num] -eq 'closed') { Write-Info ("PR {0} was closed in the meantime." -f $num); continue }
+    if ($changed[$num] -ne 'new') {
+      $stale++
+      Write-Warn2 ("PR {0}: Dependabot did not update the branch in 12 minutes, so the red marks on GitHub are from its OLD commit. Open it and comment @dependabot rebase, or close it." -f $num)
+      continue
+    }
     if ($null -eq $ck -or $ck.Unknown) { Write-Warn2 ("#{0}: the checks could not be read. Open the pull request on GitHub." -f $num); continue }
     if ($ck.Fail -gt 0) {
       $red++
@@ -2332,7 +2392,8 @@ function Invoke-FixCi {
     }
   }
   Write-Host ''
-  if ($red -eq 0) { Write-Host '  CI FIX: no red pull request checks remain.' -ForegroundColor Green }
+  if ($red -eq 0 -and $stale -eq 0) { Write-Host '  CI FIX: no red pull request checks remain.' -ForegroundColor Green }
+  elseif ($red -eq 0) { Write-Host ("  CI FIX: {0} pull request(s) were not refreshed by Dependabot yet. Run FIX-CI.bat again in 10 minutes." -f $stale) -ForegroundColor Yellow }
   else { Write-Host ("  CI FIX: {0} pull request(s) still red. The failing lines are printed above and saved in the go-live-logs folder. Send me those lines." -f $red) -ForegroundColor Yellow }
 }
 
